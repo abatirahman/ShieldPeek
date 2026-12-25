@@ -22,7 +22,7 @@ function escapeSingleQuotes(val: string): string {
 function buildHelmetBlock(item: HeaderAuditItem): string | null {
   const map: Partial<Record<CoreHeaderKey, string>> = {
     "strict-transport-security": `  // Hardens: Strict-Transport-Security\n  strictTransportSecurity: {\n    maxAge: 63072000,\n    includeSubDomains: true,\n    preload: true,\n  },`,
-    "content-security-policy": `  // Hardens: Content-Security-Policy\n  contentSecurityPolicy: {\n    directives: {\n      defaultSrc: ["'self'"],\n      scriptSrc: ["'self'"],\n      styleSrc: ["'self'", "'unsafe-inline'"],\n      imgSrc: ["'self'", "data:", "https:"],\n      objectSrc: ["'none'"],\n      baseUri: ["'self'"],\n      frameAncestors: ["'none'"],\n    },\n  },`,
+    "content-security-policy": `  // Hardens: Content-Security-Policy (Tip: set reportOnly: true first to test via Content-Security-Policy-Report-Only)\n  contentSecurityPolicy: {\n    reportOnly: false,\n    directives: {\n      defaultSrc: ["'self'"],\n      scriptSrc: ["'self'"],\n      styleSrc: ["'self'", "'unsafe-inline'"],\n      imgSrc: ["'self'", "data:", "https:"],\n      objectSrc: ["'none'"],\n      baseUri: ["'self'"],\n      frameAncestors: ["'none'"],\n    },\n  },`,
     "x-frame-options": `  // Hardens: X-Frame-Options\n  frameguard: { action: "deny" },`,
     "x-content-type-options": `  // Hardens: X-Content-Type-Options\n  xContentTypeOptions: true,`,
     "referrer-policy": `  // Hardens: Referrer-Policy\n  referrerPolicy: { policy: "strict-origin-when-cross-origin" },`,
@@ -35,14 +35,20 @@ function buildHelmetBlock(item: HeaderAuditItem): string | null {
 
 /**
  * Generates ready-to-paste remediation configs across 8 production stacks
- * STRICTLY for headers whose audit status is "fail" or "warn" (omitting all "pass" headers).
+ * STRICTLY for headers whose audit status is "fail" or "warn" (omitting "pass" and "unchecked" headers).
+ * When CSP needs remediation, recommends staging with Content-Security-Policy-Report-Only first.
  */
 export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackId, FixSnippet> {
-  const actionable = headers.filter((h) => h.status !== "pass");
+  const actionable = headers.filter((h) => h.status === "fail" || h.status === "warn");
+  const allUnchecked = headers.length > 0 && headers.every((h) => h.status === "unchecked");
   const targetedHeaders = actionable.map((h) => h.headerName);
+  const includesCsp = actionable.some((h) => h.key === "content-security-policy");
 
   if (actionable.length === 0) {
-    const cleanMsg = "All 8 core HTTP security headers passed inspection. No configuration changes needed.";
+    const cleanMsg = allUnchecked
+      ? "Main HTTP response could not be checked. No header patch generated."
+      : "All 8 core HTTP security headers passed inspection. No configuration changes needed.";
+
     return {
       nginx: {
         stack: "nginx",
@@ -111,9 +117,17 @@ export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackI
     };
   }
 
+  const cspRolloutHashComment = includesCsp
+    ? "# Rollout tip: Test CSP as Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy"
+    : null;
+  const cspRolloutSlashComment = includesCsp
+    ? "// Rollout tip: Test CSP as Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy"
+    : null;
+
   // 1. Nginx
   const nginxLines = [
     "# Add inside your server { ... } block",
+    ...(cspRolloutHashComment ? [cspRolloutHashComment] : []),
     ...actionable.map(
       (h) => `add_header ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}" always;`
     ),
@@ -122,6 +136,7 @@ export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackI
   // 2. Apache (.htaccess)
   const apacheLines = [
     "<IfModule mod_headers.c>",
+    ...(cspRolloutHashComment ? [`  ${cspRolloutHashComment}`] : []),
     ...actionable.map(
       (h) => `  Header always set ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}"`
     ),
@@ -135,7 +150,7 @@ export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackI
         `          {\n            key: "${h.headerName}",\n            value: "${escapeDoubleQuotes(h.recommendedValue)}",\n          },`
     )
     .join("\n");
-  const nextjsCode = `import type { NextConfig } from "next";
+  const nextjsCode = `${cspRolloutSlashComment ? `${cspRolloutSlashComment}\n` : ""}import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   async headers() {
@@ -153,7 +168,13 @@ ${nextHeaderEntries}
 export default nextConfig;`;
 
   // 4. Vercel (vercel.json)
-  const vercelJsonObj = {
+  const vercelJsonObj: Record<string, unknown> = {
+    ...(includesCsp
+      ? {
+          _cspRolloutNote:
+            "Test CSP using Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy.",
+        }
+      : {}),
     headers: [
       {
         source: "/(.*)",
@@ -188,7 +209,7 @@ class SecurityHeaders
         /** @var Response $response */
         $response = $next($request);
 
-${laravelSetters}
+${cspRolloutSlashComment ? `        ${cspRolloutSlashComment}\n` : ""}${laravelSetters}
 
         return $response;
     }
@@ -228,7 +249,7 @@ ${laravelSetters}
         `    headers.set("${h.headerName}", "${escapeDoubleQuotes(h.recommendedValue)}");`
     )
     .join("\n");
-  const cloudflareCode = `export default {
+  const cloudflareCode = `${cspRolloutSlashComment ? `${cspRolloutSlashComment}\n` : ""}export default {
   async fetch(request, env) {
     const response = await fetch(request);
     const headers = new Headers(response.headers);
@@ -247,6 +268,7 @@ ${cfSetters}
   const caddyLines = [
     "example.com {",
     "  header {",
+    ...(cspRolloutHashComment ? [`    ${cspRolloutHashComment}`] : []),
     ...actionable.map(
       (h) => `    ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}"`
     ),

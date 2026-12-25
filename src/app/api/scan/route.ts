@@ -1,106 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runFullSecurityScan, ScanExecutionError } from "@/lib/audit/scanner";
-import { checkRateLimit, SsrfError } from "@/lib/security/ssrf";
+import { executeAuditRequest } from "@/lib/audit/scan-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function extractClientIp(req: NextRequest): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  return "127.0.0.1";
-}
+async function respondWithAudit(targetUrl: string | null, req: NextRequest): Promise<NextResponse> {
+  const result = await executeAuditRequest(req.headers, targetUrl);
 
-async function handleScan(targetUrl: string | null, req: NextRequest): Promise<NextResponse> {
-  const clientIp = extractClientIp(req);
-  const rate = checkRateLimit(clientIp, 25, 60_000);
+  const responseHeaders: Record<string, string> = {
+    "Cache-Control": "no-store, max-age=0",
+    "X-RateLimit-Remaining": String(result.rateLimit.remaining),
+    "X-RateLimit-Backend": result.rateLimit.backend,
+  };
 
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: "RATE_LIMITED",
-        message: `Rate limit exceeded. Please wait ${rate.retryAfterSeconds}s before running another scan.`,
-      },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(rate.retryAfterSeconds),
-          "Cache-Control": "no-store",
-        },
-      }
-    );
-  }
-
-  if (!targetUrl || !targetUrl.trim()) {
-    return NextResponse.json(
-      {
-        error: "EMPTY_URL",
-        message: "Missing target URL. Provide a valid domain or HTTP(S) URL.",
-      },
-      { status: 400, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-
-  try {
-    const report = await runFullSecurityScan(targetUrl);
-    return NextResponse.json(
-      { ok: true, report },
-      {
-        status: 200,
-        headers: {
-          "Cache-Control": "no-store, max-age=0",
-          "X-RateLimit-Remaining": String(rate.remaining),
-        },
-      }
-    );
-  } catch (err) {
-    if (err instanceof SsrfError) {
-      return NextResponse.json(
-        {
-          error: err.code,
-          message: err.message,
-        },
-        {
-          status: err.statusCode,
-          headers: { "Cache-Control": "no-store" },
-        }
-      );
+  if (!result.ok) {
+    if (result.status === 429 || result.status === 503) {
+      responseHeaders["Retry-After"] = String(result.rateLimit.retryAfterSeconds);
     }
-
-    if (err instanceof ScanExecutionError) {
-      return NextResponse.json(
-        {
-          error: "SCAN_FAILED",
-          message: err.message,
-        },
-        {
-          status: err.statusCode,
-          headers: { "Cache-Control": "no-store" },
-        }
-      );
-    }
-
     return NextResponse.json(
       {
-        error: "INTERNAL_ERROR",
-        message: "Unexpected error occurred while auditing target.",
+        error: result.error,
+        message: result.message,
       },
       {
-        status: 500,
-        headers: { "Cache-Control": "no-store" },
+        status: result.status,
+        headers: responseHeaders,
       }
     );
   }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      report: result.report,
+    },
+    {
+      status: 200,
+      headers: responseHeaders,
+    }
+  );
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const url = req.nextUrl.searchParams.get("url");
-  return handleScan(url, req);
+  return respondWithAudit(url, req);
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -118,5 +61,5 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const targetUrl = typeof body?.url === "string" ? body.url : null;
-  return handleScan(targetUrl, req);
+  return respondWithAudit(targetUrl, req);
 }

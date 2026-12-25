@@ -1,24 +1,31 @@
 import type {
+  AuditFinding,
   AuditStatus,
   CookieAuditItem,
   CoreHeaderKey,
+  DnsRecordCheck,
+  DnsSecurityResult,
+  FindingSeverity,
   HeaderAuditItem,
   InfoLeakItem,
   LetterGrade,
   RawHeaderEntry,
   ScoreBreakdown,
+  TlsInspectionResult,
 } from "@/lib/audit/types";
 
 export interface ScoringInput {
   headers: Headers | RawHeaderEntry[] | Record<string, string | string[] | undefined>;
   setCookies?: string[];
   isHttps?: boolean;
+  httpToHttpsStatus?: AuditStatus | "not_applicable";
 }
 
 export interface ScoringEvaluation {
   score: number;
   grade: LetterGrade;
   breakdown: ScoreBreakdown;
+  cspReportOnly: string | null;
   headers: HeaderAuditItem[];
   leaks: InfoLeakItem[];
   cookies: CookieAuditItem[];
@@ -26,57 +33,151 @@ export interface ScoringEvaluation {
   missingOrWeakCount: number;
 }
 
-export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, { name: string; value: string; maxScore: number; attackVector: string }> = {
+export interface HeaderControlMeta {
+  name: string;
+  value: string;
+  maxScore: number;
+  attackVector: string;
+  failSeverity: FindingSeverity;
+  warnSeverity: FindingSeverity;
+  referenceUrl: string;
+  referenceLabel: string;
+  defaultFix: string;
+  defaultFixId: string;
+}
+
+export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, HeaderControlMeta> = {
   "content-security-policy": {
     name: "Content-Security-Policy",
     value:
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
     maxScore: 22,
     attackVector: "Cross-Site Scripting (XSS) & Data Injection",
+    failSeverity: "high",
+    warnSeverity: "medium",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only",
+    referenceLabel: "MDN: Content-Security-Policy & Report-Only",
+    defaultFix:
+      "Deploy this policy first as Content-Security-Policy-Report-Only to verify zero legitimate scripts or styles break, then switch the header name to Content-Security-Policy.",
+    defaultFixId:
+      "Terapkan kebijakan ini terlebih dahulu menggunakan Content-Security-Policy-Report-Only untuk memastikan skrip atau gaya sah tidak terblokir, lalu ubah menjadi Content-Security-Policy.",
   },
   "strict-transport-security": {
     name: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
     maxScore: 20,
     attackVector: "SSL Stripping & Man-in-the-Middle (MITM)",
+    failSeverity: "high",
+    warnSeverity: "medium",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security",
+    referenceLabel: "MDN: Strict-Transport-Security",
+    defaultFix:
+      "Serve Strict-Transport-Security over HTTPS with max-age of at least 31536000 (1 year; 63072000 recommended) and includeSubDomains.",
+    defaultFixId:
+      "Kirim header Strict-Transport-Security melalui HTTPS dengan max-age minimal 31536000 (1 tahun; disarankan 63072000) disertai includeSubDomains.",
   },
   "x-frame-options": {
     name: "X-Frame-Options",
     value: "DENY",
     maxScore: 12,
     attackVector: "Clickjacking / UI Redressing",
+    failSeverity: "medium",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+    referenceLabel: "MDN: X-Frame-Options",
+    defaultFix:
+      "Set X-Frame-Options: DENY (or SAMEORIGIN if same-origin framing is needed) alongside CSP frame-ancestors.",
+    defaultFixId:
+      "Atur X-Frame-Options: DENY (atau SAMEORIGIN bila butuh iframe internal) bersama direktif CSP frame-ancestors.",
   },
   "x-content-type-options": {
     name: "X-Content-Type-Options",
     value: "nosniff",
     maxScore: 12,
     attackVector: "MIME-Type Confusion & Drive-By Execution",
+    failSeverity: "medium",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+    referenceLabel: "MDN: X-Content-Type-Options",
+    defaultFix: "Send X-Content-Type-Options: nosniff on all responses.",
+    defaultFixId: "Kirim X-Content-Type-Options: nosniff pada seluruh respons HTTP.",
   },
   "referrer-policy": {
     name: "Referrer-Policy",
     value: "strict-origin-when-cross-origin",
     maxScore: 10,
     attackVector: "Cross-Origin URL & Token Leakage",
+    failSeverity: "low",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy",
+    referenceLabel: "MDN: Referrer-Policy",
+    defaultFix:
+      "Set Referrer-Policy: strict-origin-when-cross-origin (or no-referrer for sensitive portals).",
+    defaultFixId:
+      "Atur Referrer-Policy: strict-origin-when-cross-origin (atau no-referrer untuk aplikasi sensitif).",
   },
   "permissions-policy": {
     name: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     maxScore: 10,
     attackVector: "Unauthorized Browser Sensor & API Abuse",
+    failSeverity: "low",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy",
+    referenceLabel: "MDN: Permissions-Policy",
+    defaultFix:
+      "Disable unused browser hardware and sensor APIs explicitly via Permissions-Policy (e.g. camera=(), microphone=(), geolocation=()).",
+    defaultFixId:
+      "Nonaktifkan akses API perangkat keras browser yang tidak diperlukan melalui Permissions-Policy (mis. camera=(), microphone=(), geolocation=()).",
   },
   "cross-origin-opener-policy": {
     name: "Cross-Origin-Opener-Policy",
     value: "same-origin",
     maxScore: 7,
     attackVector: "Cross-Origin Window Hijacking & Spectre",
+    failSeverity: "low",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Opener-Policy",
+    referenceLabel: "MDN: Cross-Origin-Opener-Policy",
+    defaultFix:
+      "Set Cross-Origin-Opener-Policy: same-origin (or same-origin-allow-popups if OAuth popups require opener references).",
+    defaultFixId:
+      "Atur Cross-Origin-Opener-Policy: same-origin (atau same-origin-allow-popups bila alur popup OAuth memerlukan referensi jendela).",
   },
   "cross-origin-resource-policy": {
     name: "Cross-Origin-Resource-Policy",
     value: "same-origin",
     maxScore: 7,
     attackVector: "Cross-Site Script Inclusion (XSSI) & Side-Channels",
+    failSeverity: "low",
+    warnSeverity: "low",
+    referenceUrl:
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Resource-Policy",
+    referenceLabel: "MDN: Cross-Origin-Resource-Policy",
+    defaultFix:
+      "Set Cross-Origin-Resource-Policy: same-origin (or same-site; use cross-origin only on public static asset CDNs).",
+    defaultFixId:
+      "Atur Cross-Origin-Resource-Policy: same-origin (atau same-site; gunakan cross-origin hanya pada CDN aset publik).",
   },
 };
+
+const CORE_HEADER_ORDER: CoreHeaderKey[] = [
+  "strict-transport-security",
+  "content-security-policy",
+  "x-frame-options",
+  "x-content-type-options",
+  "referrer-policy",
+  "permissions-policy",
+  "cross-origin-opener-policy",
+  "cross-origin-resource-policy",
+];
 
 export function computeLetterGrade(score: number): LetterGrade {
   if (score >= 95) return "A+";
@@ -87,7 +188,7 @@ export function computeLetterGrade(score: number): LetterGrade {
   return "F";
 }
 
-function normalizeHeaderInput(
+export function normalizeHeaderInput(
   input: ScoringInput["headers"],
   explicitSetCookies?: string[]
 ): { map: Map<string, string>; rawHeaders: RawHeaderEntry[]; setCookies: string[] } {
@@ -157,6 +258,73 @@ function normalizeHeaderInput(
   return { map, rawHeaders, setCookies: extractedCookies };
 }
 
+function buildHeaderItem(
+  key: CoreHeaderKey,
+  params: {
+    status: AuditStatus;
+    severity: FindingSeverity;
+    value: string | null;
+    reportOnlyValue?: string | null;
+    rawEvidence: string;
+    score: number;
+    finding: string;
+    findingId: string;
+    fix?: string;
+    fixId?: string;
+  }
+): HeaderAuditItem {
+  const meta = RECOMMENDED_HEADERS[key];
+  return {
+    key,
+    headerName: meta.name,
+    status: params.status,
+    severity: params.severity,
+    value: params.value,
+    reportOnlyValue: params.reportOnlyValue ?? null,
+    rawEvidence: params.rawEvidence,
+    recommendedValue: meta.value,
+    score: params.score,
+    maxScore: meta.maxScore,
+    attackVector: meta.attackVector,
+    summaryKey: key,
+    finding: params.finding,
+    findingId: params.findingId,
+    fix:
+      params.fix ??
+      (params.status === "pass"
+        ? "No change required."
+        : meta.defaultFix),
+    fixId:
+      params.fixId ??
+      (params.status === "pass"
+        ? "Tidak perlu perubahan."
+        : meta.defaultFixId),
+    referenceUrl: meta.referenceUrl,
+    referenceLabel: meta.referenceLabel,
+  };
+}
+
+/**
+ * Produces an explicit `"unchecked"` header list when the main HTTP response
+ * could not be verified (timeout, connection reset, or WAF challenge).
+ * Unchecked headers never count as failures.
+ */
+export function buildUncheckedHeaders(reason: string, reasonId: string): HeaderAuditItem[] {
+  return CORE_HEADER_ORDER.map((key) =>
+    buildHeaderItem(key, {
+      status: "unchecked",
+      severity: "info",
+      value: null,
+      rawEvidence: `Could not check (${reason})`,
+      score: 0,
+      finding: `Could not verify ${RECOMMENDED_HEADERS[key].name}: ${reason}`,
+      findingId: `Tidak dapat memeriksa ${RECOMMENDED_HEADERS[key].name}: ${reasonId}`,
+      fix: "Re-run the audit from an allowlisted network or inspect origin response headers directly.",
+      fixId: "Jalankan ulang audit dari jaringan yang diizinkan atau periksa header server origin secara langsung.",
+    })
+  );
+}
+
 function parseCspDirectives(csp: string): Map<string, string[]> {
   const directives = new Map<string, string[]>();
   for (const chunk of csp.split(";")) {
@@ -175,85 +343,73 @@ function parseCspDirectives(csp: string): Map<string, string[]> {
 function evaluateHsts(value: string | null, isHttps: boolean): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["strict-transport-security"];
   if (!value) {
-    return {
-      key: "strict-transport-security",
-      headerName: meta.name,
+    return buildHeaderItem("strict-transport-security", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "Strict-Transport-Security: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "strict-transport-security",
-      finding: "Missing HSTS header. Initial HTTP connections remain vulnerable to SSL-stripping MITM attacks.",
-      findingId: "Header HSTS tidak ditemukan. Koneksi HTTP awal rentan terhadap serangan SSL-stripping MITM.",
-    };
+      finding:
+        "Missing HSTS header. Initial HTTP connections remain vulnerable to SSL-stripping MITM attacks.",
+      findingId:
+        "Header HSTS tidak ditemukan. Koneksi HTTP awal rentan terhadap serangan SSL-stripping MITM.",
+    });
   }
 
+  const rawEvidence = `Strict-Transport-Security: ${value}`;
+
   if (!isHttps) {
-    return {
-      key: "strict-transport-security",
-      headerName: meta.name,
+    return buildHeaderItem("strict-transport-security", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence: `${rawEvidence} (received over plaintext HTTP)`,
       score: 5,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "strict-transport-security",
-      finding: "HSTS header sent over plain HTTP. Browsers ignore HSTS directives unless delivered over HTTPS.",
-      findingId: "Header HSTS dikirim melalui HTTP biasa. Browser mengabaikan HSTS kecuali dikirim lewat HTTPS.",
-    };
+      finding:
+        "HSTS header sent over plain HTTP. Browsers ignore HSTS directives unless delivered over HTTPS.",
+      findingId:
+        "Header HSTS dikirim melalui HTTP biasa. Browser mengabaikan HSTS kecuali dikirim lewat HTTPS.",
+      fix: "Redirect HTTP to HTTPS first, then serve Strict-Transport-Security on HTTPS responses.",
+      fixId: "Alihkan HTTP ke HTTPS terlebih dahulu, lalu kirim Strict-Transport-Security pada respons HTTPS.",
+    });
   }
 
   const maxAgeMatch = value.match(/max-age\s*=\s*"?(\d+)"?/i);
   if (!maxAgeMatch) {
-    return {
-      key: "strict-transport-security",
-      headerName: meta.name,
+    return buildHeaderItem("strict-transport-security", {
       status: "fail",
+      severity: meta.failSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "strict-transport-security",
       finding: "Invalid HSTS header: missing required max-age directive.",
       findingId: "Header HSTS tidak valid: direktif max-age tidak ditemukan.",
-    };
+    });
   }
 
   const maxAge = Number(maxAgeMatch[1]);
   if (maxAge <= 0) {
-    return {
-      key: "strict-transport-security",
-      headerName: meta.name,
+    return buildHeaderItem("strict-transport-security", {
       status: "fail",
+      severity: meta.failSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "strict-transport-security",
       finding: "HSTS max-age is set to 0, which immediately revokes HSTS protection in browsers.",
       findingId: "HSTS max-age bernilai 0 yang justru menonaktifkan perlindungan HSTS di browser.",
-    };
+    });
   }
 
   if (maxAge < 15_552_000) {
-    return {
-      key: "strict-transport-security",
-      headerName: meta.name,
+    return buildHeaderItem("strict-transport-security", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 10,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "strict-transport-security",
       finding: `HSTS max-age (${maxAge}s) is shorter than 6 months (15552000s). Increase to at least 1 year.`,
       findingId: `Nilai HSTS max-age (${maxAge} detik) kurang dari 6 bulan. Tingkatkan minimal menjadi 1 tahun.`,
-    };
+    });
   }
 
   const hasSubdomains = /includesubdomains/i.test(value);
@@ -262,68 +418,97 @@ function evaluateHsts(value: string | null, isHttps: boolean): HeaderAuditItem {
     .filter(Boolean)
     .join(" + ");
 
-  return {
-    key: "strict-transport-security",
-    headerName: meta.name,
+  return buildHeaderItem("strict-transport-security", {
     status: "pass",
+    severity: "info",
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: meta.maxScore,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "strict-transport-security",
     finding: `Strong HSTS policy enforced (max-age=${maxAge}s${extras ? `, ${extras}` : ""}).`,
     findingId: `Kebijakan HSTS kuat telah aktif (max-age=${maxAge} detik${extras ? `, ${extras}` : ""}).`,
-  };
+  });
 }
 
-function evaluateCsp(value: string | null): { item: HeaderAuditItem; hasFrameAncestors: boolean } {
+function evaluateCsp(
+  value: string | null,
+  reportOnlyValue: string | null
+): { item: HeaderAuditItem; hasFrameAncestors: boolean } {
   const meta = RECOMMENDED_HEADERS["content-security-policy"];
+
   if (!value || !value.trim()) {
+    const hasReportOnly = Boolean(reportOnlyValue && reportOnlyValue.trim());
+    const rawEvidence = hasReportOnly
+      ? `Content-Security-Policy: <missing> | Content-Security-Policy-Report-Only: ${reportOnlyValue}`
+      : "Content-Security-Policy: <missing>";
+
+    const finding = hasReportOnly
+      ? "Enforced Content-Security-Policy is missing, though Content-Security-Policy-Report-Only is active (monitoring only, does not block XSS yet)."
+      : "Missing Content-Security-Policy header. No browser-level defense against XSS or script injection.";
+
+    const findingId = hasReportOnly
+      ? "Header Content-Security-Policy penegakan belum ada, namun Content-Security-Policy-Report-Only terdeteksi aktif (hanya memantau, belum memblokir XSS)."
+      : "Header Content-Security-Policy tidak ditemukan. Tidak ada perlindungan lapisan browser terhadap XSS.";
+
+    const fix = hasReportOnly
+      ? "Review violation reports from your existing Content-Security-Policy-Report-Only header, then promote the verified policy to an enforced Content-Security-Policy header."
+      : "Start by rolling out Content-Security-Policy-Report-Only with a reporting endpoint to catch false positives without breaking your site, then promote it to an enforced Content-Security-Policy header.";
+
+    const fixId = hasReportOnly
+      ? "Tinjau laporan pelanggaran dari header Content-Security-Policy-Report-Only Anda saat ini, lalu promosikan menjadi header Content-Security-Policy aktif."
+      : "Mulai dengan menerapkan Content-Security-Policy-Report-Only terlebih dahulu agar tidak merusak fungsi situs, lalu ubah menjadi Content-Security-Policy setelah bebas pelanggaran.";
+
     return {
       hasFrameAncestors: false,
-      item: {
-        key: "content-security-policy",
-        headerName: meta.name,
+      item: buildHeaderItem("content-security-policy", {
         status: "fail",
+        severity: meta.failSeverity,
         value: null,
-        recommendedValue: meta.value,
+        reportOnlyValue,
+        rawEvidence,
         score: 0,
-        maxScore: meta.maxScore,
-        attackVector: meta.attackVector,
-        summaryKey: "content-security-policy",
-        finding: "Missing Content-Security-Policy header. No browser-level defense against XSS or script injection.",
-        findingId: "Header Content-Security-Policy tidak ditemukan. Tidak ada perlindungan lapisan browser terhadap XSS.",
-      },
+        finding,
+        findingId,
+        fix,
+        fixId,
+      }),
     };
   }
 
+  const rawEvidence = reportOnlyValue
+    ? `Content-Security-Policy: ${value} | Content-Security-Policy-Report-Only: ${reportOnlyValue}`
+    : `Content-Security-Policy: ${value}`;
+
   const directives = parseCspDirectives(value);
   const frameAncestors = directives.get("frame-ancestors");
-  const hasFrameAncestors = Boolean(frameAncestors && frameAncestors.length > 0 && !frameAncestors.includes("*"));
+  const hasFrameAncestors = Boolean(
+    frameAncestors && frameAncestors.length > 0 && !frameAncestors.includes("*")
+  );
 
   const scriptPolicy = directives.get("script-src") ?? directives.get("default-src");
   if (!scriptPolicy) {
     return {
       hasFrameAncestors,
-      item: {
-        key: "content-security-policy",
-        headerName: meta.name,
+      item: buildHeaderItem("content-security-policy", {
         status: "warn",
+        severity: meta.warnSeverity,
         value,
-        recommendedValue: meta.value,
+        reportOnlyValue,
+        rawEvidence,
         score: 12,
-        maxScore: meta.maxScore,
-        attackVector: meta.attackVector,
-        summaryKey: "content-security-policy",
-        finding: "CSP is present but defines neither script-src nor default-src, leaving script origins unrestricted.",
-        findingId: "CSP tersedia namun tidak mendefinisikan script-src maupun default-src sehingga asal skrip tidak dibatasi.",
-      },
+        finding:
+          "CSP is present but defines neither script-src nor default-src, leaving script origins unrestricted.",
+        findingId:
+          "CSP tersedia namun tidak mendefinisikan script-src maupun default-src sehingga asal skrip tidak dibatasi.",
+        fix: "Test stricter default-src 'self' and script-src nonces/hashes using Content-Security-Policy-Report-Only first, then update your enforced Content-Security-Policy.",
+        fixId:
+          "Uji penambahan default-src 'self' dan script-src berbasis nonce/hash menggunakan Content-Security-Policy-Report-Only terlebih dahulu sebelum memperbarui CSP aktif.",
+      }),
     };
   }
 
   const hasUnsafeEval = scriptPolicy.includes("'unsafe-eval'");
-  const hasWildcardScript = scriptPolicy.includes("*") || scriptPolicy.includes("http:") || scriptPolicy.includes("data:");
+  const hasWildcardScript =
+    scriptPolicy.includes("*") || scriptPolicy.includes("http:") || scriptPolicy.includes("data:");
   const hasUnsafeInline = scriptPolicy.includes("'unsafe-inline'");
   const hasModernInlineOverride = scriptPolicy.some(
     (tok) =>
@@ -342,37 +527,34 @@ function evaluateCsp(value: string | null): { item: HeaderAuditItem; hasFrameAnc
 
     return {
       hasFrameAncestors,
-      item: {
-        key: "content-security-policy",
-        headerName: meta.name,
+      item: buildHeaderItem("content-security-policy", {
         status: "warn",
+        severity: meta.warnSeverity,
         value,
-        recommendedValue: meta.value,
+        reportOnlyValue,
+        rawEvidence,
         score: 12,
-        maxScore: meta.maxScore,
-        attackVector: meta.attackVector,
-        summaryKey: "content-security-policy",
         finding: `CSP is active but weakened by ${reasons.join(" and ")} in script execution policy.`,
         findingId: `CSP aktif namun diperlemah oleh penggunaan ${reasons.join(" dan ")} pada kebijakan eksekusi skrip.`,
-      },
+        fix: "Stage a nonce- or hash-based script-src without 'unsafe-inline'/'unsafe-eval' in Content-Security-Policy-Report-Only first, then enforce it in Content-Security-Policy.",
+        fixId:
+          "Uji kebijakan script-src berbasis nonce/hash tanpa 'unsafe-inline'/'unsafe-eval' melalui Content-Security-Policy-Report-Only terlebih dahulu, lalu terapkan pada Content-Security-Policy.",
+      }),
     };
   }
 
   return {
     hasFrameAncestors,
-    item: {
-      key: "content-security-policy",
-      headerName: meta.name,
+    item: buildHeaderItem("content-security-policy", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      reportOnlyValue,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "content-security-policy",
       finding: "Strict Content-Security-Policy enforced without unsafe script directives.",
       findingId: "Content-Security-Policy ketat telah aktif tanpa direktif skrip berbahaya.",
-    },
+    }),
   };
 }
 
@@ -380,116 +562,96 @@ function evaluateXfo(value: string | null, cspHasFrameAncestors: boolean): Heade
   const meta = RECOMMENDED_HEADERS["x-frame-options"];
   if (!value) {
     if (cspHasFrameAncestors) {
-      return {
-        key: "x-frame-options",
-        headerName: meta.name,
+      return buildHeaderItem("x-frame-options", {
         status: "warn",
+        severity: meta.warnSeverity,
         value: null,
-        recommendedValue: meta.value,
+        rawEvidence: "X-Frame-Options: <missing> (CSP frame-ancestors present)",
         score: 8,
-        maxScore: meta.maxScore,
-        attackVector: meta.attackVector,
-        summaryKey: "x-frame-options",
-        finding: "X-Frame-Options not set, though CSP frame-ancestors protects modern browsers. Add DENY for defense-in-depth.",
-        findingId: "X-Frame-Options belum diatur, meski CSP frame-ancestors melindungi browser modern. Tambahkan DENY untuk pertahanan berlapis.",
-      };
+        finding:
+          "X-Frame-Options not set, though CSP frame-ancestors protects modern browsers. Add DENY for defense-in-depth.",
+        findingId:
+          "X-Frame-Options belum diatur, meski CSP frame-ancestors melindungi browser modern. Tambahkan DENY untuk pertahanan berlapis.",
+      });
     }
 
-    return {
-      key: "x-frame-options",
-      headerName: meta.name,
+    return buildHeaderItem("x-frame-options", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "X-Frame-Options: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "x-frame-options",
-      finding: "Missing X-Frame-Options (and no CSP frame-ancestors). Page can be framed for Clickjacking attacks.",
-      findingId: "X-Frame-Options tidak ditemukan (dan tanpa CSP frame-ancestors). Halaman rentan disematkan untuk serangan Clickjacking.",
-    };
+      finding:
+        "Missing X-Frame-Options (and no CSP frame-ancestors). Page can be framed for Clickjacking attacks.",
+      findingId:
+        "X-Frame-Options tidak ditemukan (dan tanpa CSP frame-ancestors). Halaman rentan disematkan untuk serangan Clickjacking.",
+    });
   }
 
+  const rawEvidence = `X-Frame-Options: ${value}`;
   const normalized = value.trim().toUpperCase();
   if (normalized === "DENY" || normalized === "SAMEORIGIN") {
-    return {
-      key: "x-frame-options",
-      headerName: meta.name,
+    return buildHeaderItem("x-frame-options", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "x-frame-options",
       finding: `Clickjacking protection active via X-Frame-Options: ${normalized}.`,
       findingId: `Perlindungan anti-Clickjacking aktif melalui X-Frame-Options: ${normalized}.`,
-    };
+    });
   }
 
-  return {
-    key: "x-frame-options",
-    headerName: meta.name,
+  return buildHeaderItem("x-frame-options", {
     status: "fail",
+    severity: meta.failSeverity,
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: 0,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "x-frame-options",
     finding: `Deprecated or unrecognized X-Frame-Options value "${value}". Use DENY or SAMEORIGIN.`,
     findingId: `Nilai X-Frame-Options "${value}" sudah usang atau tidak dikenali. Gunakan DENY atau SAMEORIGIN.`,
-  };
+  });
 }
 
 function evaluateXcto(value: string | null): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["x-content-type-options"];
   if (!value) {
-    return {
-      key: "x-content-type-options",
-      headerName: meta.name,
+    return buildHeaderItem("x-content-type-options", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "X-Content-Type-Options: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "x-content-type-options",
-      finding: "Missing X-Content-Type-Options: nosniff. Browsers may MIME-sniff responses into executable scripts.",
-      findingId: "X-Content-Type-Options: nosniff tidak ditemukan. Browser dapat menebak ulang MIME respons menjadi skrip aktif.",
-    };
+      finding:
+        "Missing X-Content-Type-Options: nosniff. Browsers may MIME-sniff responses into executable scripts.",
+      findingId:
+        "X-Content-Type-Options: nosniff tidak ditemukan. Browser dapat menebak ulang MIME respons menjadi skrip aktif.",
+    });
   }
 
+  const rawEvidence = `X-Content-Type-Options: ${value}`;
   const tokens = value.split(",").map((v) => v.trim().toLowerCase());
   if (tokens.includes("nosniff")) {
-    return {
-      key: "x-content-type-options",
-      headerName: meta.name,
+    return buildHeaderItem("x-content-type-options", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "x-content-type-options",
       finding: "MIME-type sniffing strictly disabled via nosniff.",
       findingId: "MIME-type sniffing telah dinonaktifkan secara ketat dengan nosniff.",
-    };
+    });
   }
 
-  return {
-    key: "x-content-type-options",
-    headerName: meta.name,
+  return buildHeaderItem("x-content-type-options", {
     status: "fail",
+    severity: meta.failSeverity,
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: 0,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "x-content-type-options",
     finding: `Invalid X-Content-Type-Options value "${value}". Expected "nosniff".`,
     findingId: `Nilai X-Content-Type-Options "${value}" tidak valid. Seharusnya "nosniff".`,
-  };
+  });
 }
 
 const STRONG_REFERRER_POLICIES = new Set([
@@ -508,21 +670,20 @@ const PARTIAL_REFERRER_POLICIES = new Set([
 function evaluateReferrerPolicy(value: string | null): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["referrer-policy"];
   if (!value) {
-    return {
-      key: "referrer-policy",
-      headerName: meta.name,
+    return buildHeaderItem("referrer-policy", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "Referrer-Policy: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "referrer-policy",
-      finding: "Missing Referrer-Policy header. Explicit policy recommended to prevent cross-origin URL path leaks.",
-      findingId: "Header Referrer-Policy tidak diatur. Kebijakan eksplisit disarankan untuk mencegah kebocoran path URL.",
-    };
+      finding:
+        "Missing Referrer-Policy header. Explicit policy recommended to prevent cross-origin URL path leaks.",
+      findingId:
+        "Header Referrer-Policy tidak diatur. Kebijakan eksplisit disarankan untuk mencegah kebocoran path URL.",
+    });
   }
 
+  const rawEvidence = `Referrer-Policy: ${value}`;
   const tokens = value
     .split(",")
     .map((t) => t.trim().toLowerCase())
@@ -530,86 +691,73 @@ function evaluateReferrerPolicy(value: string | null): HeaderAuditItem {
   const effective = tokens[tokens.length - 1] ?? "";
 
   if (STRONG_REFERRER_POLICIES.has(effective)) {
-    return {
-      key: "referrer-policy",
-      headerName: meta.name,
+    return buildHeaderItem("referrer-policy", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "referrer-policy",
       finding: `Strong Referrer-Policy configured (${effective}). Cross-origin path & query tokens are stripped.`,
       findingId: `Referrer-Policy aman telah diterapkan (${effective}). Path dan token URL lintas-origin terlindungi.`,
-    };
+    });
   }
 
   if (PARTIAL_REFERRER_POLICIES.has(effective)) {
-    return {
-      key: "referrer-policy",
-      headerName: meta.name,
+    return buildHeaderItem("referrer-policy", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 5,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "referrer-policy",
       finding: `Referrer-Policy "${effective}" may leak URLs during HTTPS→HTTPS navigation. Prefer strict-origin-when-cross-origin.`,
       findingId: `Referrer-Policy "${effective}" masih dapat membocorkan URL antar HTTPS. Gunakan strict-origin-when-cross-origin.`,
-    };
+    });
   }
 
-  return {
-    key: "referrer-policy",
-    headerName: meta.name,
+  return buildHeaderItem("referrer-policy", {
     status: "fail",
+    severity: "medium",
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: 0,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "referrer-policy",
     finding: `Unsafe or unrecognized Referrer-Policy "${value}". Full URLs including tokens may leak to third parties.`,
     findingId: `Referrer-Policy "${value}" tidak aman atau tidak valid. URL lengkap beserta token berisiko bocor ke pihak ketiga.`,
-  };
+  });
 }
 
-function evaluatePermissionsPolicy(value: string | null, legacyFeaturePolicy: string | null): HeaderAuditItem {
+function evaluatePermissionsPolicy(
+  value: string | null,
+  legacyFeaturePolicy: string | null
+): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["permissions-policy"];
   if (!value) {
     if (legacyFeaturePolicy) {
-      return {
-        key: "permissions-policy",
-        headerName: meta.name,
+      return buildHeaderItem("permissions-policy", {
         status: "warn",
+        severity: meta.warnSeverity,
         value: null,
-        recommendedValue: meta.value,
+        rawEvidence: `Permissions-Policy: <missing> | Feature-Policy: ${legacyFeaturePolicy}`,
         score: 4,
-        maxScore: meta.maxScore,
-        attackVector: meta.attackVector,
-        summaryKey: "permissions-policy",
         finding: "Deprecated Feature-Policy detected without modern Permissions-Policy syntax.",
-        findingId: "Hanya ditemukan header usang Feature-Policy tanpa sintaks Permissions-Policy modern.",
-      };
+        findingId:
+          "Hanya ditemukan header usang Feature-Policy tanpa sintaks Permissions-Policy modern.",
+      });
     }
 
-    return {
-      key: "permissions-policy",
-      headerName: meta.name,
+    return buildHeaderItem("permissions-policy", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "Permissions-Policy: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "permissions-policy",
-      finding: "Missing Permissions-Policy header. Browser hardware APIs (camera, mic, geolocation) are not explicitly locked down.",
-      findingId: "Header Permissions-Policy tidak ditemukan. Akses API sensor browser (kamera, mikrofon, lokasi) belum dikunci.",
-    };
+      finding:
+        "Missing Permissions-Policy header. Browser hardware APIs (camera, mic, geolocation) are not explicitly locked down.",
+      findingId:
+        "Header Permissions-Policy tidak ditemukan. Akses API sensor browser (kamera, mikrofon, lokasi) belum dikunci.",
+    });
   }
 
+  const rawEvidence = `Permissions-Policy: ${value}`;
   const directives = value
     .split(",")
     .map((d) => d.trim())
@@ -617,170 +765,141 @@ function evaluatePermissionsPolicy(value: string | null, legacyFeaturePolicy: st
   const allWildcard = directives.length > 0 && directives.every((d) => /=\s*\*/.test(d));
 
   if (allWildcard) {
-    return {
-      key: "permissions-policy",
-      headerName: meta.name,
+    return buildHeaderItem("permissions-policy", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 4,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "permissions-policy",
-      finding: "Permissions-Policy grants wildcard (*) access across directives. Restrict unused features with =().",
-      findingId: "Permissions-Policy mengizinkan akses wildcard (*). Batasi fitur yang tidak digunakan dengan =().",
-    };
+      finding:
+        "Permissions-Policy grants wildcard (*) access across directives. Restrict unused features with =().",
+      findingId:
+        "Permissions-Policy mengizinkan akses wildcard (*). Batasi fitur yang tidak digunakan dengan =().",
+    });
   }
 
-  return {
-    key: "permissions-policy",
-    headerName: meta.name,
+  return buildHeaderItem("permissions-policy", {
     status: "pass",
+    severity: "info",
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: meta.maxScore,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "permissions-policy",
     finding: `Permissions-Policy restricts ${directives.length} browser feature directive(s).`,
     findingId: `Permissions-Policy membatasi ${directives.length} direktif fitur sensitif browser.`,
-  };
+  });
 }
 
 function evaluateCoop(value: string | null): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["cross-origin-opener-policy"];
   if (!value) {
-    return {
-      key: "cross-origin-opener-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-opener-policy", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "Cross-Origin-Opener-Policy: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-opener-policy",
-      finding: "Missing Cross-Origin-Opener-Policy. Browsing context shares window references with cross-origin tabs.",
-      findingId: "Cross-Origin-Opener-Policy tidak diatur. Konteks jendela tidak terisolasi dari tab lintas-origin.",
-    };
+      finding:
+        "Missing Cross-Origin-Opener-Policy. Browsing context shares window references with cross-origin tabs.",
+      findingId:
+        "Cross-Origin-Opener-Policy tidak diatur. Konteks jendela tidak terisolasi dari tab lintas-origin.",
+    });
   }
 
+  const rawEvidence = `Cross-Origin-Opener-Policy: ${value}`;
   const primary = value.split(";")[0].trim().toLowerCase();
   if (
     primary === "same-origin" ||
     primary === "same-origin-allow-popups" ||
     primary === "noopener-allow-popups"
   ) {
-    return {
-      key: "cross-origin-opener-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-opener-policy", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-opener-policy",
       finding: `Cross-origin window isolation active (${primary}).`,
       findingId: `Isolasi jendela lintas-origin aktif (${primary}).`,
-    };
+    });
   }
 
   if (primary === "unsafe-none") {
-    return {
-      key: "cross-origin-opener-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-opener-policy", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 2,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-opener-policy",
-      finding: "COOP is explicitly set to unsafe-none, disabling cross-origin browsing context isolation.",
+      finding:
+        "COOP is explicitly set to unsafe-none, disabling cross-origin browsing context isolation.",
       findingId: "COOP diatur ke unsafe-none sehingga menonaktifkan isolasi jendela lintas-origin.",
-    };
+    });
   }
 
-  return {
-    key: "cross-origin-opener-policy",
-    headerName: meta.name,
+  return buildHeaderItem("cross-origin-opener-policy", {
     status: "fail",
+    severity: meta.failSeverity,
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: 0,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "cross-origin-opener-policy",
     finding: `Unrecognized Cross-Origin-Opener-Policy "${value}". Expected same-origin.`,
     findingId: `Nilai Cross-Origin-Opener-Policy "${value}" tidak dikenali. Gunakan same-origin.`,
-  };
+  });
 }
 
 function evaluateCorp(value: string | null): HeaderAuditItem {
   const meta = RECOMMENDED_HEADERS["cross-origin-resource-policy"];
   if (!value) {
-    return {
-      key: "cross-origin-resource-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-resource-policy", {
       status: "fail",
+      severity: meta.failSeverity,
       value: null,
-      recommendedValue: meta.value,
+      rawEvidence: "Cross-Origin-Resource-Policy: <missing>",
       score: 0,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-resource-policy",
-      finding: "Missing Cross-Origin-Resource-Policy. Responses can be embedded cross-origin via <img> or <script>.",
-      findingId: "Cross-Origin-Resource-Policy tidak ditemukan. Respons dapat dimuat lintas-origin lewat <img> atau <script>.",
-    };
+      finding:
+        "Missing Cross-Origin-Resource-Policy. Responses can be embedded cross-origin via <img> or <script>.",
+      findingId:
+        "Cross-Origin-Resource-Policy tidak ditemukan. Respons dapat dimuat lintas-origin lewat <img> atau <script>.",
+    });
   }
 
+  const rawEvidence = `Cross-Origin-Resource-Policy: ${value}`;
   const primary = value.split(";")[0].trim().toLowerCase();
   if (primary === "same-origin" || primary === "same-site") {
-    return {
-      key: "cross-origin-resource-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-resource-policy", {
       status: "pass",
+      severity: "info",
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: meta.maxScore,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-resource-policy",
       finding: `Cross-origin resource loading restricted to ${primary}.`,
       findingId: `Pemuatan sumber daya lintas-origin dibatasi ketat pada ${primary}.`,
-    };
+    });
   }
 
   if (primary === "cross-origin") {
-    return {
-      key: "cross-origin-resource-policy",
-      headerName: meta.name,
+    return buildHeaderItem("cross-origin-resource-policy", {
       status: "warn",
+      severity: meta.warnSeverity,
       value,
-      recommendedValue: meta.value,
+      rawEvidence,
       score: 4,
-      maxScore: meta.maxScore,
-      attackVector: meta.attackVector,
-      summaryKey: "cross-origin-resource-policy",
-      finding: "CORP is set to cross-origin. Ensure this endpoint does not serve authenticated user data.",
-      findingId: "CORP diatur ke cross-origin. Pastikan endpoint ini tidak menyajikan data pengguna terautentikasi.",
-    };
+      finding:
+        "CORP is set to cross-origin. Ensure this endpoint does not serve authenticated user data.",
+      findingId:
+        "CORP diatur ke cross-origin. Pastikan endpoint ini tidak menyajikan data pengguna terautentikasi.",
+    });
   }
 
-  return {
-    key: "cross-origin-resource-policy",
-    headerName: meta.name,
+  return buildHeaderItem("cross-origin-resource-policy", {
     status: "fail",
+    severity: meta.failSeverity,
     value,
-    recommendedValue: meta.value,
+    rawEvidence,
     score: 0,
-    maxScore: meta.maxScore,
-    attackVector: meta.attackVector,
-    summaryKey: "cross-origin-resource-policy",
     finding: `Invalid Cross-Origin-Resource-Policy "${value}". Use same-origin or same-site.`,
     findingId: `Nilai Cross-Origin-Resource-Policy "${value}" tidak valid. Gunakan same-origin atau same-site.`,
-  };
+  });
 }
 
 const LEAK_HEADER_DEFS: Array<{ lower: string; display: string; alwaysFlag: boolean }> = [
@@ -791,7 +910,13 @@ const LEAK_HEADER_DEFS: Array<{ lower: string; display: string; alwaysFlag: bool
   { lower: "x-generator", display: "X-Generator", alwaysFlag: true },
 ];
 
-export function auditInfoLeaks(headerMap: Map<string, string>): { items: InfoLeakItem[]; totalDeduction: number } {
+const LEAK_REFERENCE_URL =
+  "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html";
+const LEAK_REFERENCE_LABEL = "OWASP: HTTP Headers Cheat Sheet";
+
+export function auditInfoLeaks(
+  headerMap: Map<string, string>
+): { items: InfoLeakItem[]; totalDeduction: number } {
   const items: InfoLeakItem[] = [];
   let deductionSum = 0;
 
@@ -799,6 +924,7 @@ export function auditInfoLeaks(headerMap: Map<string, string>): { items: InfoLea
     const val = headerMap.get(def.lower);
     if (!val) continue;
 
+    const rawEvidence = `${def.display}: ${val}`;
     const hasVersion = /\d+\.\d+/.test(val);
     if (hasVersion) {
       deductionSum += 5;
@@ -806,10 +932,16 @@ export function auditInfoLeaks(headerMap: Map<string, string>): { items: InfoLea
         headerName: def.display,
         value: val,
         status: "fail",
+        severity: "medium",
+        rawEvidence,
         hasVersion: true,
         deduction: 5,
         description: `Exposes exact software version ("${val}"), enabling targeted CVE fingerprinting.`,
         descriptionId: `Mengekspos nomor versi perangkat lunak ("${val}") yang memudahkan pencocokan celah CVE.`,
+        fix: `Suppress version tokens or strip the ${def.display} header in your web server / framework config (e.g. server_tokens off in Nginx, poweredByHeader: false in Next.js).`,
+        fixId: `Sembunyikan nomor versi atau hapus header ${def.display} pada konfigurasi server/framework (mis. server_tokens off di Nginx, poweredByHeader: false di Next.js).`,
+        referenceUrl: LEAK_REFERENCE_URL,
+        referenceLabel: LEAK_REFERENCE_LABEL,
       });
     } else if (def.alwaysFlag) {
       deductionSum += 3;
@@ -817,20 +949,32 @@ export function auditInfoLeaks(headerMap: Map<string, string>): { items: InfoLea
         headerName: def.display,
         value: val,
         status: "warn",
+        severity: "low",
+        rawEvidence,
         hasVersion: false,
         deduction: 3,
         description: `Discloses backend framework ("${val}"). Remove ${def.display} in production.`,
         descriptionId: `Mengungkapkan teknologi backend ("${val}"). Hapus header ${def.display} di lingkungan produksi.`,
+        fix: `Disable the ${def.display} response header in your framework settings (e.g. app.disable("x-powered-by") in Express or poweredByHeader: false in Next.js).`,
+        fixId: `Nonaktifkan pengiriman header ${def.display} pada pengaturan aplikasi Anda.`,
+        referenceUrl: LEAK_REFERENCE_URL,
+        referenceLabel: LEAK_REFERENCE_LABEL,
       });
     } else {
       items.push({
         headerName: def.display,
         value: val,
         status: "pass",
+        severity: "info",
+        rawEvidence,
         hasVersion: false,
         deduction: 0,
         description: `Generic server identifier ("${val}") with no software version leaked.`,
         descriptionId: `Identitas server generik ("${val}") tanpa kebocoran nomor versi.`,
+        fix: "No change required.",
+        fixId: "Tidak perlu perubahan.",
+        referenceUrl: LEAK_REFERENCE_URL,
+        referenceLabel: LEAK_REFERENCE_LABEL,
       });
     }
   }
@@ -841,7 +985,14 @@ export function auditInfoLeaks(headerMap: Map<string, string>): { items: InfoLea
   };
 }
 
-export function auditCookies(setCookies: string[], isHttps = true): { items: CookieAuditItem[]; totalDeduction: number } {
+const COOKIE_REFERENCE_URL =
+  "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies";
+const COOKIE_REFERENCE_LABEL = "MDN: Using HTTP Cookies (Security)";
+
+export function auditCookies(
+  setCookies: string[],
+  isHttps = true
+): { items: CookieAuditItem[]; totalDeduction: number } {
   const items: CookieAuditItem[] = [];
   let deductionSum = 0;
 
@@ -849,13 +1000,18 @@ export function auditCookies(setCookies: string[], isHttps = true): { items: Coo
     const trimmed = rawCookie.trim();
     if (!trimmed) continue;
 
-    const segments = trimmed.split(";").map((s) => s.trim()).filter(Boolean);
+    const segments = trimmed
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const nameVal = segments[0] ?? "";
     const eqIndex = nameVal.indexOf("=");
     const name = eqIndex > 0 ? nameVal.slice(0, eqIndex).trim() : nameVal || "unnamed_cookie";
     const rawValue = eqIndex >= 0 ? nameVal.slice(eqIndex + 1) : "";
     const maskedVal =
-      rawValue.length > 10 ? `${rawValue.slice(0, 6)}… (${rawValue.length} chars)` : rawValue || "<empty>";
+      rawValue.length > 10
+        ? `${rawValue.slice(0, 6)}… (${rawValue.length} chars)`
+        : rawValue || "<empty>";
 
     let secure = false;
     let httpOnly = false;
@@ -897,19 +1053,27 @@ export function auditCookies(setCookies: string[], isHttps = true): { items: Coo
     if (!httpOnly) {
       cookieDeduction += 2;
       issues.push("Missing HttpOnly flag (accessible via document.cookie in XSS).");
-      issuesId.push("Atribut HttpOnly tidak aktif (dapat dibaca melalui document.cookie saat terjadi XSS).");
+      issuesId.push(
+        "Atribut HttpOnly tidak aktif (dapat dibaca melalui document.cookie saat terjadi XSS)."
+      );
     }
 
     const lowerSameSite = sameSite?.toLowerCase() ?? null;
     if (!lowerSameSite) {
       cookieDeduction += 2;
       issues.push("Missing explicit SameSite attribute (Strict or Lax recommended for CSRF defense).");
-      issuesId.push("Atribut SameSite belum diatur secara eksplisit (disarankan Strict atau Lax untuk mencegah CSRF).");
+      issuesId.push(
+        "Atribut SameSite belum diatur secara eksplisit (disarankan Strict atau Lax untuk mencegah CSRF)."
+      );
     } else if (lowerSameSite === "none" && !secure) {
       critical = true;
       cookieDeduction += 3;
-      issues.push("SameSite=None requires the Secure attribute; modern browsers reject or downgrade it.");
-      issuesId.push("SameSite=None wajib disertai atribut Secure agar tidak ditolak browser modern.");
+      issues.push(
+        "SameSite=None requires the Secure attribute; modern browsers reject or downgrade it."
+      );
+      issuesId.push(
+        "SameSite=None wajib disertai atribut Secure agar tidak ditolak browser modern."
+      );
     } else if (!["strict", "lax", "none"].includes(lowerSameSite)) {
       cookieDeduction += 2;
       issues.push(`Invalid SameSite value "${sameSite}".`);
@@ -929,23 +1093,40 @@ export function auditCookies(setCookies: string[], isHttps = true): { items: Coo
     }
 
     let status: AuditStatus = "pass";
+    let severity: FindingSeverity = "info";
     if (critical) {
       status = "fail";
+      severity = "high";
     } else if (issues.length > 0) {
       status = "warn";
+      severity = "medium";
     }
 
     deductionSum += cookieDeduction;
     const attrSummary = segments.slice(1).join("; ");
+    const rawPreview = `${name}=${maskedVal}${attrSummary ? `; ${attrSummary}` : ""}`;
+
     items.push({
       name,
-      rawPreview: `${name}=${maskedVal}${attrSummary ? `; ${attrSummary}` : ""}`,
+      rawPreview,
+      rawEvidence: `Set-Cookie: ${rawPreview}`,
       secure,
       httpOnly,
       sameSite,
       status,
+      severity,
       issues,
       issuesId,
+      fix:
+        status === "pass"
+          ? "No change required."
+          : `Set "${name}" with Secure; HttpOnly; SameSite=Lax (or Strict) over HTTPS.`,
+      fixId:
+        status === "pass"
+          ? "Tidak perlu perubahan."
+          : `Tambahkan atribut Secure; HttpOnly; SameSite=Lax (atau Strict) pada cookie "${name}".`,
+      referenceUrl: COOKIE_REFERENCE_URL,
+      referenceLabel: COOKIE_REFERENCE_LABEL,
       deduction: cookieDeduction,
     });
   }
@@ -964,7 +1145,8 @@ export function evaluateSecurityPosture(input: ScoringInput): ScoringEvaluation 
   const isHttps = input.isHttps ?? true;
   const { map, rawHeaders, setCookies } = normalizeHeaderInput(input.headers, input.setCookies);
 
-  const cspEval = evaluateCsp(map.get("content-security-policy") ?? null);
+  const cspReportOnly = map.get("content-security-policy-report-only") ?? null;
+  const cspEval = evaluateCsp(map.get("content-security-policy") ?? null, cspReportOnly);
   const hstsItem = evaluateHsts(map.get("strict-transport-security") ?? null, isHttps);
   const xfoItem = evaluateXfo(map.get("x-frame-options") ?? null, cspEval.hasFrameAncestors);
   const xctoItem = evaluateXcto(map.get("x-content-type-options") ?? null);
@@ -992,13 +1174,16 @@ export function evaluateSecurityPosture(input: ScoringInput): ScoringEvaluation 
 
   const leakAudit = auditInfoLeaks(map);
   const cookieAudit = auditCookies(setCookies, isHttps);
-  const tlsBonusOrPenalty = isHttps ? 0 : -10;
+  const exposesPlaintextHttp = !isHttps || input.httpToHttpsStatus === "fail";
+  const tlsBonusOrPenalty = exposesPlaintextHttp ? -10 : 0;
 
   const rawTotal =
     headerPoints - leakAudit.totalDeduction - cookieAudit.totalDeduction + tlsBonusOrPenalty;
   const totalScore = Math.max(0, Math.min(100, Math.round(rawTotal)));
   const grade = computeLetterGrade(totalScore);
-  const missingOrWeakCount = headers.filter((h) => h.status !== "pass").length;
+  const missingOrWeakCount = headers.filter(
+    (h) => h.status === "fail" || h.status === "warn"
+  ).length;
 
   return {
     score: totalScore,
@@ -1012,10 +1197,188 @@ export function evaluateSecurityPosture(input: ScoringInput): ScoringEvaluation 
       totalScore,
       grade,
     },
+    cspReportOnly,
     headers,
     leaks: leakAudit.items,
     cookies: cookieAudit.items,
     rawHeaders,
     missingOrWeakCount,
   };
+}
+
+const SEVERITY_ORDER: Record<FindingSeverity, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+  info: 3,
+};
+
+function mapDnsStatusToAuditStatus(s: DnsRecordCheck["status"]): AuditStatus {
+  if (s === "present") return "pass";
+  if (s === "unchecked") return "unchecked";
+  return "warn";
+}
+
+/**
+ * Assembles a unified list of AuditFinding objects across HTTP Headers, TLS, DNS,
+ * Cookies, and Server Leaks — each carrying severity, rawEvidence, explanation, fix,
+ * and an MDN or OWASP reference link.
+ */
+export function assembleUnifiedFindings(params: {
+  headers: HeaderAuditItem[];
+  leaks: InfoLeakItem[];
+  cookies: CookieAuditItem[];
+  tls: TlsInspectionResult;
+  dns: DnsSecurityResult;
+}): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+
+  for (const h of params.headers) {
+    findings.push({
+      id: `header:${h.key}`,
+      category: "headers",
+      title: h.headerName,
+      titleId: h.headerName,
+      status: h.status,
+      severity: h.severity,
+      rawEvidence: h.rawEvidence,
+      explanation: h.finding,
+      explanationId: h.findingId,
+      fix: h.fix,
+      fixId: h.fixId,
+      referenceUrl: h.referenceUrl,
+      referenceLabel: h.referenceLabel,
+    });
+  }
+
+  findings.push({
+    id: "tls:certificate",
+    category: "tls",
+    title: "TLS Certificate & Transport",
+    titleId: "Sertifikat TLS & Transport",
+    status: params.tls.status,
+    severity: params.tls.severity,
+    rawEvidence: params.tls.rawEvidence,
+    explanation: params.tls.explanation,
+    explanationId: params.tls.explanationId,
+    fix: params.tls.fix,
+    fixId: params.tls.fixId,
+    referenceUrl: params.tls.referenceUrl,
+    referenceLabel: params.tls.referenceLabel,
+  });
+
+  if (params.tls.httpToHttpsStatus !== "not_applicable") {
+    const upgStatus = params.tls.httpToHttpsStatus;
+    findings.push({
+      id: "tls:https-redirect",
+      category: "tls",
+      title: "HTTP → HTTPS Redirect (Port 80)",
+      titleId: "Pengalihan HTTP → HTTPS (Port 80)",
+      status: upgStatus,
+      severity: upgStatus === "fail" ? "medium" : "info",
+      rawEvidence:
+        params.tls.redirectsHttpToHttps === true
+          ? "Port 80 HTTP redirects (301/302/307/308) to https://"
+          : upgStatus === "unchecked"
+            ? "Port 80 probe timed out (could not check)"
+            : params.tls.redirectsHttpToHttps === false
+              ? "Port 80 HTTP did not redirect to https://"
+              : "Port 80 closed (no plaintext HTTP listener)",
+      explanation:
+        params.tls.redirectsHttpToHttps === true
+          ? "Plaintext HTTP requests on port 80 automatically upgrade to HTTPS."
+          : upgStatus === "unchecked"
+            ? "Could not verify port 80 redirect behavior because the port 80 connection timed out."
+            : params.tls.redirectsHttpToHttps === false
+              ? "Port 80 serves responses without redirecting users to HTTPS."
+              : "Port 80 refuses plaintext TCP connections while HTTPS is served on port 443.",
+      explanationId:
+        params.tls.redirectsHttpToHttps === true
+          ? "Permintaan HTTP biasa pada port 80 otomatis dialihkan ke HTTPS."
+          : upgStatus === "unchecked"
+            ? "Tidak dapat memverifikasi pengalihan port 80 karena koneksi mengalami timeout."
+            : params.tls.redirectsHttpToHttps === false
+              ? "Port 80 merespons tanpa mengalihkan pengguna ke HTTPS."
+              : "Port 80 menutup koneksi HTTP biasa sementara HTTPS dilayani di port 443.",
+      fix:
+        upgStatus === "fail"
+          ? "Configure an HTTP 301 permanent redirect from port 80 to https://$host$request_uri."
+          : "No change required.",
+      fixId:
+        upgStatus === "fail"
+          ? "Konfigurasikan pengalihan permanen HTTP 301 dari port 80 ke https://$host$request_uri."
+          : "Tidak perlu perubahan.",
+      referenceUrl:
+        "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+      referenceLabel: "OWASP: Transport Layer Security Cheat Sheet",
+    });
+  }
+
+  for (const leak of params.leaks) {
+    findings.push({
+      id: `leak:${leak.headerName.toLowerCase()}`,
+      category: "leaks",
+      title: `Server Banner: ${leak.headerName}`,
+      titleId: `Banner Server: ${leak.headerName}`,
+      status: leak.status,
+      severity: leak.severity,
+      rawEvidence: leak.rawEvidence,
+      explanation: leak.description,
+      explanationId: leak.descriptionId,
+      fix: leak.fix,
+      fixId: leak.fixId,
+      referenceUrl: leak.referenceUrl,
+      referenceLabel: leak.referenceLabel,
+    });
+  }
+
+  for (const cookie of params.cookies) {
+    findings.push({
+      id: `cookie:${cookie.name}`,
+      category: "cookies",
+      title: `Cookie: ${cookie.name}`,
+      titleId: `Cookie: ${cookie.name}`,
+      status: cookie.status,
+      severity: cookie.severity,
+      rawEvidence: cookie.rawEvidence,
+      explanation:
+        cookie.issues.length > 0
+          ? cookie.issues.join(" ")
+          : "Cookie sets Secure, HttpOnly, and SameSite attributes.",
+      explanationId:
+        cookie.issuesId.length > 0
+          ? cookie.issuesId.join(" ")
+          : "Cookie telah mengaktifkan atribut Secure, HttpOnly, dan SameSite.",
+      fix: cookie.fix,
+      fixId: cookie.fixId,
+      referenceUrl: cookie.referenceUrl,
+      referenceLabel: cookie.referenceLabel,
+    });
+  }
+
+  const dnsEntries: Array<{ id: string; title: string; rec: DnsRecordCheck }> = [
+    { id: "dns:caa", title: "DNS CAA Record", rec: params.dns.caa },
+    { id: "dns:spf", title: "DNS SPF Record", rec: params.dns.spf },
+    { id: "dns:dmarc", title: "DNS DMARC Record", rec: params.dns.dmarc },
+  ];
+
+  for (const d of dnsEntries) {
+    findings.push({
+      id: d.id,
+      category: "dns",
+      title: d.title,
+      titleId: d.title,
+      status: mapDnsStatusToAuditStatus(d.rec.status),
+      severity: d.rec.severity,
+      rawEvidence: d.rec.rawEvidence,
+      explanation: d.rec.detail,
+      explanationId: d.rec.detailId,
+      fix: d.rec.fix,
+      fixId: d.rec.fixId,
+      referenceUrl: d.rec.referenceUrl,
+      referenceLabel: d.rec.referenceLabel,
+    });
+  }
+
+  return findings.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }

@@ -5,12 +5,13 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  HelpCircle,
   Share2,
   Trophy,
   XCircle,
 } from "lucide-react";
 import { getGradePalette, ReportView } from "@/components/ReportView";
-import type { AuditStatus, ScanReport } from "@/lib/audit/types";
+import type { AuditStatus, DnsRecordCheck, ScanReport } from "@/lib/audit/types";
 import { translations, type Locale } from "@/lib/i18n/translations";
 
 interface CompareViewProps {
@@ -20,7 +21,8 @@ interface CompareViewProps {
   shareUrl: string;
 }
 
-function statusRank(status: AuditStatus): number {
+function statusRank(status: AuditStatus): number | null {
+  if (status === "unchecked") return null;
   if (status === "pass") return 2;
   if (status === "warn") return 1;
   return 0;
@@ -56,6 +58,20 @@ function MiniStatusPill({ status, locale }: { status: AuditStatus; locale: Local
       </span>
     );
   }
+  if (status === "unchecked") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          color: "var(--text-secondary)",
+        }}
+      >
+        <HelpCircle className="h-3 w-3" />
+        {t.status.unchecked}
+      </span>
+    );
+  }
   return (
     <span
       className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold"
@@ -70,6 +86,25 @@ function MiniStatusPill({ status, locale }: { status: AuditStatus; locale: Local
   );
 }
 
+function formatDnsLabel(status: DnsRecordCheck["status"], locale: Locale): string {
+  const t = translations[locale];
+  if (status === "present") return t.status.present;
+  if (status === "unchecked") return t.status.unchecked;
+  return t.status.missing;
+}
+
+function formatReportEvaluation(rep: ScanReport, locale: Locale): string {
+  const t = translations[locale];
+  if (rep.completeness === "unscored" || rep.score === null) {
+    return t.summary.unscoredBadge;
+  }
+  if (rep.completeness === "incomplete" || rep.grade === null) {
+    const prov = rep.scoreIsProvisional ? `, ${t.summary.provisionalBadge}` : "";
+    return `${t.summary.incompleteBadge} (${rep.score}/100${prov})`;
+  }
+  return `${rep.grade} (${rep.score}/100)`;
+}
+
 export function CompareView({
   reportA,
   reportB,
@@ -80,10 +115,17 @@ export function CompareView({
   const [deepDiveTarget, setDeepDiveTarget] = useState<"A" | "B">("A");
   const [copiedShare, setCopiedShare] = useState(false);
 
-  const winner: "A" | "B" | "TIE" =
-    reportA.score > reportB.score
+  const bothComplete =
+    reportA.completeness === "complete" &&
+    reportB.completeness === "complete" &&
+    reportA.score !== null &&
+    reportB.score !== null;
+
+  const winner: "A" | "B" | "TIE" | "NONE" = !bothComplete
+    ? "NONE"
+    : (reportA.score ?? 0) > (reportB.score ?? 0)
       ? "A"
-      : reportB.score > reportA.score
+      : (reportB.score ?? 0) > (reportA.score ?? 0)
         ? "B"
         : "TIE";
 
@@ -139,7 +181,7 @@ export function CompareView({
           { id: "A" as const, rep: reportA },
           { id: "B" as const, rep: reportB },
         ].map(({ id, rep }) => {
-          const palette = getGradePalette(rep.grade);
+          const palette = getGradePalette(rep.grade, rep.completeness);
           const isWinner = winner === id;
 
           return (
@@ -189,15 +231,26 @@ export function CompareView({
               </div>
 
               <div
-                className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl font-bold"
+                className="flex min-h-20 min-w-24 px-2.5 shrink-0 flex-col items-center justify-center rounded-2xl font-bold text-center"
                 style={{
                   backgroundColor: palette.bg,
                   border: `1.5px solid ${palette.border}`,
                   color: palette.text,
                 }}
               >
-                <span className="text-3xl leading-none">{rep.grade}</span>
-                <span className="mt-1 text-xs font-mono">{rep.score}/100</span>
+                {rep.completeness === "unscored" ? (
+                  <span className="text-xs uppercase">{t.summary.unscoredBadge}</span>
+                ) : rep.completeness === "incomplete" ? (
+                  <>
+                    <span className="text-xs uppercase">{t.summary.incompleteBadge}</span>
+                    <span className="mt-1 text-xs font-mono">{rep.score}/100</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-3xl leading-none">{rep.grade}</span>
+                    <span className="mt-1 text-xs font-mono">{rep.score}/100</span>
+                  </>
+                )}
               </div>
             </div>
           );
@@ -205,9 +258,7 @@ export function CompareView({
       </div>
 
       {/* Head-to-Head Comparison Matrix */}
-      <section
-        className="surface-card overflow-hidden rounded-2xl"
-      >
+      <section className="surface-card overflow-hidden rounded-2xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead
@@ -236,23 +287,23 @@ export function CompareView({
                   className="px-4 py-3 font-mono font-bold"
                   style={{
                     backgroundColor:
-                      reportA.score > reportB.score
+                      bothComplete && (reportA.score ?? 0) > (reportB.score ?? 0)
                         ? "var(--accent-emerald-soft)"
                         : undefined,
                   }}
                 >
-                  {reportA.grade} ({reportA.score}/100)
+                  {formatReportEvaluation(reportA, locale)}
                 </td>
                 <td
                   className="px-4 py-3 font-mono font-bold"
                   style={{
                     backgroundColor:
-                      reportB.score > reportA.score
+                      bothComplete && (reportB.score ?? 0) > (reportA.score ?? 0)
                         ? "var(--accent-emerald-soft)"
                         : undefined,
                   }}
                 >
-                  {reportB.grade} ({reportB.score}/100)
+                  {formatReportEvaluation(reportB, locale)}
                 </td>
               </tr>
 
@@ -288,6 +339,7 @@ export function CompareView({
                 const hB = reportB.headers.find((x) => x.key === hA.key)!;
                 const rankA = statusRank(hA.status);
                 const rankB = statusRank(hB.status);
+                const canCompare = rankA !== null && rankB !== null;
                 return (
                   <tr key={hA.key} style={{ borderColor: "var(--border-subtle)" }}>
                     <td className="px-4 py-3 font-mono text-xs font-medium">
@@ -297,7 +349,9 @@ export function CompareView({
                       className="px-4 py-3"
                       style={{
                         backgroundColor:
-                          rankA > rankB ? "var(--accent-emerald-soft)" : undefined,
+                          canCompare && rankA > rankB
+                            ? "var(--accent-emerald-soft)"
+                            : undefined,
                       }}
                     >
                       <MiniStatusPill status={hA.status} locale={locale} />
@@ -306,7 +360,9 @@ export function CompareView({
                       className="px-4 py-3"
                       style={{
                         backgroundColor:
-                          rankB > rankA ? "var(--accent-emerald-soft)" : undefined,
+                          canCompare && rankB > rankA
+                            ? "var(--accent-emerald-soft)"
+                            : undefined,
                       }}
                     >
                       <MiniStatusPill status={hB.status} locale={locale} />
@@ -319,10 +375,14 @@ export function CompareView({
               <tr style={{ borderColor: "var(--border-subtle)" }}>
                 <td className="px-4 py-3 font-medium">{t.compare.tlsVersion}</td>
                 <td className="px-4 py-3 font-mono text-xs">
-                  {reportA.tls.protocol ?? "N/A"}
+                  {reportA.tls.status === "unchecked"
+                    ? t.status.unchecked
+                    : (reportA.tls.protocol ?? "N/A")}
                 </td>
                 <td className="px-4 py-3 font-mono text-xs">
-                  {reportB.tls.protocol ?? "N/A"}
+                  {reportB.tls.status === "unchecked"
+                    ? t.status.unchecked
+                    : (reportB.tls.protocol ?? "N/A")}
                 </td>
               </tr>
 
@@ -330,68 +390,56 @@ export function CompareView({
               <tr style={{ borderColor: "var(--border-subtle)" }}>
                 <td className="px-4 py-3 font-medium">{t.compare.certDaysLeft}</td>
                 <td className="px-4 py-3 font-mono text-xs">
-                  {reportA.tls.daysRemaining !== null
-                    ? `${reportA.tls.daysRemaining}d`
-                    : "N/A"}
+                  {reportA.tls.status === "unchecked"
+                    ? t.status.unchecked
+                    : reportA.tls.daysRemaining !== null
+                      ? `${reportA.tls.daysRemaining}d`
+                      : "N/A"}
                 </td>
                 <td className="px-4 py-3 font-mono text-xs">
-                  {reportB.tls.daysRemaining !== null
-                    ? `${reportB.tls.daysRemaining}d`
-                    : "N/A"}
+                  {reportB.tls.status === "unchecked"
+                    ? t.status.unchecked
+                    : reportB.tls.daysRemaining !== null
+                      ? `${reportB.tls.daysRemaining}d`
+                      : "N/A"}
                 </td>
               </tr>
 
               {/* Info Leaks */}
               <tr style={{ borderColor: "var(--border-subtle)" }}>
                 <td className="px-4 py-3 font-medium">{t.compare.infoLeaks}</td>
-                <td
-                  className="px-4 py-3 font-mono text-xs"
-                  style={{
-                    backgroundColor:
-                      leaksA < leaksB ? "var(--accent-emerald-soft)" : undefined,
-                  }}
-                >
-                  {leaksA === 0 ? t.compare.clean : `${leaksA} ${t.compare.leaksCount}`}
+                <td className="px-4 py-3 font-mono text-xs">
+                  {reportA.completeness === "unscored"
+                    ? t.status.unchecked
+                    : leaksA === 0
+                      ? t.compare.clean
+                      : `${leaksA} ${t.compare.leaksCount}`}
                 </td>
-                <td
-                  className="px-4 py-3 font-mono text-xs"
-                  style={{
-                    backgroundColor:
-                      leaksB < leaksA ? "var(--accent-emerald-soft)" : undefined,
-                  }}
-                >
-                  {leaksB === 0 ? t.compare.clean : `${leaksB} ${t.compare.leaksCount}`}
+                <td className="px-4 py-3 font-mono text-xs">
+                  {reportB.completeness === "unscored"
+                    ? t.status.unchecked
+                    : leaksB === 0
+                      ? t.compare.clean
+                      : `${leaksB} ${t.compare.leaksCount}`}
                 </td>
               </tr>
 
               {/* Weak Cookies */}
               <tr style={{ borderColor: "var(--border-subtle)" }}>
                 <td className="px-4 py-3 font-medium">{t.compare.insecureCookies}</td>
-                <td
-                  className="px-4 py-3 font-mono text-xs"
-                  style={{
-                    backgroundColor:
-                      weakCookiesA < weakCookiesB
-                        ? "var(--accent-emerald-soft)"
-                        : undefined,
-                  }}
-                >
-                  {weakCookiesA === 0
-                    ? t.compare.clean
-                    : `${weakCookiesA} ${t.compare.leaksCount}`}
+                <td className="px-4 py-3 font-mono text-xs">
+                  {reportA.completeness === "unscored"
+                    ? t.status.unchecked
+                    : weakCookiesA === 0
+                      ? t.compare.clean
+                      : `${weakCookiesA} ${t.compare.leaksCount}`}
                 </td>
-                <td
-                  className="px-4 py-3 font-mono text-xs"
-                  style={{
-                    backgroundColor:
-                      weakCookiesB < weakCookiesA
-                        ? "var(--accent-emerald-soft)"
-                        : undefined,
-                  }}
-                >
-                  {weakCookiesB === 0
-                    ? t.compare.clean
-                    : `${weakCookiesB} ${t.compare.leaksCount}`}
+                <td className="px-4 py-3 font-mono text-xs">
+                  {reportB.completeness === "unscored"
+                    ? t.status.unchecked
+                    : weakCookiesB === 0
+                      ? t.compare.clean
+                      : `${weakCookiesB} ${t.compare.leaksCount}`}
                 </td>
               </tr>
 
@@ -412,23 +460,23 @@ export function CompareView({
                       className="px-4 py-3 font-mono text-xs"
                       style={{
                         backgroundColor:
-                          sA === "present" && sB !== "present"
+                          sA === "present" && sB === "missing"
                             ? "var(--accent-emerald-soft)"
                             : undefined,
                       }}
                     >
-                      {sA === "present" ? t.status.present : t.status.missing}
+                      {formatDnsLabel(sA, locale)}
                     </td>
                     <td
                       className="px-4 py-3 font-mono text-xs"
                       style={{
                         backgroundColor:
-                          sB === "present" && sA !== "present"
+                          sB === "present" && sA === "missing"
                             ? "var(--accent-emerald-soft)"
                             : undefined,
                       }}
                     >
-                      {sB === "present" ? t.status.present : t.status.missing}
+                      {formatDnsLabel(sB, locale)}
                     </td>
                   </tr>
                 );

@@ -17,6 +17,7 @@ import {
   FileJson,
   FileText,
   Globe,
+  HelpCircle,
   Lock,
   Search,
   Server,
@@ -31,8 +32,10 @@ import { generateJsonReport, generateMarkdownReport } from "@/lib/audit/export";
 import type {
   AuditStatus,
   DnsRecordCheck,
+  FindingSeverity,
   FixStackId,
   LetterGrade,
+  ScanCompleteness,
   ScanReport,
 } from "@/lib/audit/types";
 import { translations, type Locale } from "@/lib/i18n/translations";
@@ -45,12 +48,23 @@ interface ReportViewProps {
 
 type ReportTab = "headers" | "tls_dns" | "fixes" | "raw";
 
-export function getGradePalette(grade: LetterGrade): {
+export function getGradePalette(
+  grade: LetterGrade | null,
+  completeness: ScanCompleteness = "complete"
+): {
   bg: string;
   border: string;
   text: string;
   ring: string;
 } {
+  if (completeness !== "complete" || grade === null) {
+    return {
+      bg: "var(--accent-amber-soft)",
+      border: "rgba(245, 158, 11, 0.38)",
+      text: "var(--accent-amber)",
+      ring: "#f59e0b",
+    };
+  }
   if (grade === "A+" || grade === "A") {
     return {
       bg: "var(--accent-emerald-soft)",
@@ -115,6 +129,21 @@ function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }
       </span>
     );
   }
+  if (status === "unchecked") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          color: "var(--text-secondary)",
+          border: "1px solid var(--border-strong)",
+        }}
+      >
+        <HelpCircle className="h-3.5 w-3.5" />
+        {t.status.unchecked}
+      </span>
+    );
+  }
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
@@ -126,6 +155,31 @@ function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }
     >
       <XCircle className="h-3.5 w-3.5" />
       {t.status.fail}
+    </span>
+  );
+}
+
+function SeverityPill({ severity, locale }: { severity: FindingSeverity; locale: Locale }) {
+  const t = translations[locale];
+  const label = t.severity[severity];
+  const styles =
+    severity === "high"
+      ? { bg: "var(--accent-rose-soft)", color: "var(--accent-rose)" }
+      : severity === "medium"
+        ? { bg: "var(--accent-amber-soft)", color: "var(--accent-amber)" }
+        : severity === "low"
+          ? { bg: "var(--accent-blue-soft)", color: "var(--accent-blue)" }
+          : { bg: "var(--bg-elevated)", color: "var(--text-secondary)" };
+
+  return (
+    <span
+      className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+      style={{
+        backgroundColor: styles.bg,
+        color: styles.color,
+      }}
+    >
+      {t.severity.label}: {label}
     </span>
   );
 }
@@ -152,17 +206,18 @@ function DnsStatusBadge({
       </span>
     );
   }
-  if (status === "error") {
+  if (status === "unchecked") {
     return (
       <span
         className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold"
         style={{
-          backgroundColor: "var(--accent-amber-soft)",
-          color: "var(--accent-amber)",
+          backgroundColor: "var(--bg-canvas)",
+          color: "var(--text-secondary)",
+          border: "1px solid var(--border-strong)",
         }}
       >
-        <AlertTriangle className="h-3.5 w-3.5" />
-        {t.status.error}
+        <HelpCircle className="h-3.5 w-3.5" />
+        {t.status.unchecked}
       </span>
     );
   }
@@ -197,7 +252,9 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
   const [activeTab, setActiveTab] = useState<ReportTab>("headers");
   const [expandedHeaders, setExpandedHeaders] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
-    const firstIssue = report.headers.find((h) => h.status !== "pass");
+    const firstIssue = report.headers.find(
+      (h) => h.status === "fail" || h.status === "warn"
+    );
     if (firstIssue) {
       initial[firstIssue.key] = true;
     }
@@ -211,9 +268,17 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
   const [rawSearch, setRawSearch] = useState("");
   const [rawSortAsc, setRawSortAsc] = useState(true);
 
-  const palette = getGradePalette(report.grade);
+  const palette = getGradePalette(report.grade, report.completeness);
   const passedCount = report.headers.filter((h) => h.status === "pass").length;
   const activeLeaks = report.leaks.filter((l) => l.status !== "pass");
+  const localizedUnchecked =
+    locale === "id" ? report.uncheckedItemsId : report.uncheckedItems;
+
+  const formattedScanTime = useMemo(() => {
+    const ts = Date.parse(report.scannedAt);
+    if (!Number.isFinite(ts)) return report.scannedAt;
+    return new Date(ts).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  }, [report.scannedAt]);
 
   const toggleHeaderRow = (key: string) => {
     setExpandedHeaders((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -271,7 +336,6 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
     setTimeout(() => setCopiedRaw(false), 2000);
   };
 
-  // Compute certificate lifespan progress bar (0..100%) purely from scan timestamp
   const certLifespanPercent = useMemo(() => {
     if (!report.tls.validFrom || !report.tls.validTo) return 0;
     const start = Date.parse(report.tls.validFrom);
@@ -294,21 +358,42 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
       {/* Executive Summary Card */}
       <section className="surface-card rounded-2xl p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          {/* Left: Grade + Score + Target Info */}
+          {/* Left: Grade / Completeness + Score + Target Info */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <div
-              className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-2xl font-bold"
+              className="flex min-h-24 min-w-28 px-3 shrink-0 flex-col items-center justify-center rounded-2xl font-bold text-center"
               style={{
                 backgroundColor: palette.bg,
                 border: `1.5px solid ${palette.border}`,
                 color: palette.text,
               }}
             >
-              <span className="text-4xl tracking-tight leading-none">{report.grade}</span>
-              <span className="mt-1.5 text-xs font-mono opacity-90">
-                {report.score}
-                {t.summary.outOf100}
-              </span>
+              {report.completeness === "unscored" ? (
+                <span className="text-sm uppercase tracking-wider">
+                  {t.summary.unscoredBadge}
+                </span>
+              ) : report.completeness === "incomplete" ? (
+                <>
+                  <span className="text-sm uppercase tracking-wider">
+                    {t.summary.incompleteBadge}
+                  </span>
+                  <span className="mt-1.5 text-xs font-mono opacity-90">
+                    {report.score}
+                    {t.summary.outOf100}
+                    {report.scoreIsProvisional ? ` · ${t.summary.provisionalBadge}` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-4xl tracking-tight leading-none">
+                    {report.grade}
+                  </span>
+                  <span className="mt-1.5 text-xs font-mono opacity-90">
+                    {report.score}
+                    {t.summary.outOf100}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="min-w-0 space-y-1.5">
@@ -327,23 +412,27 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     border: "1px solid var(--border-subtle)",
                   }}
                 >
-                  HTTP {report.statusCode}
+                  {report.statusCode !== null
+                    ? `HTTP ${report.statusCode}`
+                    : t.summary.noHttpStatus}
                 </span>
-                <span
-                  className="rounded-full px-2 py-0.5 text-xs font-medium"
-                  style={{
-                    backgroundColor:
-                      report.missingOrWeakCount === 0
-                        ? "var(--accent-emerald-soft)"
-                        : "var(--accent-amber-soft)",
-                    color:
-                      report.missingOrWeakCount === 0
-                        ? "var(--accent-emerald)"
-                        : "var(--accent-amber)",
-                  }}
-                >
-                  {passedCount}/8 {t.summary.passedHeaders}
-                </span>
+                {report.completeness !== "unscored" && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-xs font-medium"
+                    style={{
+                      backgroundColor:
+                        report.missingOrWeakCount === 0
+                          ? "var(--accent-emerald-soft)"
+                          : "var(--accent-amber-soft)",
+                      color:
+                        report.missingOrWeakCount === 0
+                          ? "var(--accent-emerald)"
+                          : "var(--accent-amber)",
+                    }}
+                  >
+                    {passedCount}/8 {t.summary.passedHeaders}
+                  </span>
+                )}
               </div>
 
               <h2 className="truncate text-xl sm:text-2xl font-bold tracking-tight">
@@ -368,6 +457,10 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   {report.redirects.length > 0
                     ? `${report.redirects.length} ${t.summary.redirectsFollowed}`
                     : t.summary.directConnection}
+                </span>
+                <span>·</span>
+                <span>
+                  {t.summary.scannedAtLabel}: {formattedScanTime}
                 </span>
               </div>
             </div>
@@ -428,6 +521,33 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
           </div>
         </div>
 
+        {/* Incomplete / Unscored Notice Banner */}
+        {report.completeness !== "complete" && localizedUnchecked.length > 0 && (
+          <div
+            className="mt-5 rounded-xl p-4 text-xs space-y-1.5"
+            style={{
+              backgroundColor: "var(--accent-amber-soft)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              color: "var(--accent-amber)",
+            }}
+            role="status"
+          >
+            <div className="font-semibold flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                {report.completeness === "unscored"
+                  ? t.summary.unscoredNoticeTitle
+                  : t.summary.incompleteNoticeTitle}
+              </span>
+            </div>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {localizedUnchecked.map((msg, idx) => (
+                <li key={idx}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* 4 Telemetry Sub-Cards */}
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="elevated-card rounded-xl p-3.5">
@@ -438,16 +558,40 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
               {t.summary.securityScore}
             </div>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="text-lg font-bold font-mono">{report.score}/100</span>
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                ({report.breakdown.headerPoints}h
-                {report.breakdown.leakDeduction > 0 ? ` -${report.breakdown.leakDeduction}l` : ""}
-                {report.breakdown.cookieDeduction > 0
-                  ? ` -${report.breakdown.cookieDeduction}c`
-                  : ""}
-                )
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+              {report.score !== null ? (
+                <>
+                  <span className="text-lg font-bold font-mono">{report.score}/100</span>
+                  {report.scoreIsProvisional && (
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--accent-amber-soft)",
+                        color: "var(--accent-amber)",
+                      }}
+                    >
+                      {t.summary.provisionalBadge} (≤ -10)
+                    </span>
+                  )}
+                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                    ({report.breakdown.headerPoints}h
+                    {report.breakdown.leakDeduction > 0
+                      ? ` -${report.breakdown.leakDeduction}l`
+                      : ""}
+                    {report.breakdown.cookieDeduction > 0
+                      ? ` -${report.breakdown.cookieDeduction}c`
+                      : ""}
+                    {report.breakdown.tlsBonusOrPenalty < 0
+                      ? ` ${report.breakdown.tlsBonusOrPenalty}t`
+                      : ""}
+                    )
+                  </span>
+                </>
+              ) : (
+                <span className="text-base font-bold font-mono">
+                  {t.summary.unscoredBadge}
+                </span>
+              )}
             </div>
           </div>
 
@@ -473,7 +617,9 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             <div className="mt-1.5 truncate text-base font-bold font-mono">
               {report.tls.available && report.tls.protocol
                 ? report.tls.protocol
-                : t.summary.notApplicable}
+                : report.tls.status === "unchecked"
+                  ? t.status.unchecked
+                  : t.summary.notApplicable}
             </div>
           </div>
 
@@ -500,6 +646,8 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     {report.tls.daysRemaining} {t.summary.daysLeft}
                   </span>
                 )
+              ) : report.tls.status === "unchecked" ? (
+                t.status.unchecked
               ) : (
                 t.summary.notApplicable
               )}
@@ -520,7 +668,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               id: "headers" as const,
               label: t.tabs.headersCookies,
               icon: ShieldCheck,
-              badge: `${passedCount}/8`,
+              badge: report.completeness === "unscored" ? "—" : `${passedCount}/8`,
             },
             {
               id: "tls_dns" as const,
@@ -579,10 +727,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
       {activeTab === "headers" && (
         <div className="space-y-6">
           <section className="surface-card rounded-2xl overflow-hidden">
-            <div
-              className="p-5 border-b"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
+            <div className="p-5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
               <h3 className="text-base font-semibold">{t.headersSection.coreHeadersTitle}</h3>
               <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
                 {t.headersSection.coreHeadersSubtitle}
@@ -594,12 +739,10 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 const isOpen = Boolean(expandedHeaders[item.key]);
                 const detail = t.headerDetails[item.key];
                 const localizedFinding = locale === "id" ? item.findingId : item.finding;
+                const localizedFix = locale === "id" ? item.fixId : item.fix;
 
                 return (
-                  <div
-                    key={item.key}
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  >
+                  <div key={item.key} style={{ borderColor: "var(--border-subtle)" }}>
                     <button
                       type="button"
                       onClick={() => toggleHeaderRow(item.key)}
@@ -615,8 +758,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                         </span>
                         <StatusBadge status={item.status} locale={locale} />
                         <div className="min-w-0">
-                          <div className="font-mono text-sm font-semibold break-all">
-                            {item.headerName}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-semibold break-all">
+                              {item.headerName}
+                            </span>
+                            <SeverityPill severity={item.severity} locale={locale} />
                           </div>
                           <p
                             className="mt-0.5 text-xs line-clamp-2"
@@ -635,7 +781,9 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                             color: "var(--text-secondary)",
                           }}
                         >
-                          {item.score}/{item.maxScore} {t.headersSection.points}
+                          {item.status === "unchecked"
+                            ? "—"
+                            : `${item.score}/${item.maxScore} ${t.headersSection.points}`}
                         </span>
                       </div>
                     </button>
@@ -653,9 +801,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                             >
                               {t.headersSection.prevents}
                             </div>
-                            <div className="mt-1 font-medium text-sm">
-                              {detail.attackVector}
-                            </div>
+                            <div className="mt-1 font-medium text-sm">{detail.attackVector}</div>
                           </div>
                           <div>
                             <div
@@ -678,7 +824,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                             className="font-semibold uppercase tracking-wider text-[11px]"
                             style={{ color: "var(--text-muted)" }}
                           >
-                            {t.headersSection.currentValue}
+                            {t.findingFields.rawEvidence}
                           </div>
                           <div
                             className="mt-1 rounded-lg p-3 font-mono text-xs break-all"
@@ -688,8 +834,23 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                               border: "1px solid var(--border-subtle)",
                             }}
                           >
-                            {item.value ?? `— ${t.headersSection.notSet} —`}
+                            {item.rawEvidence}
                           </div>
+                        </div>
+
+                        <div>
+                          <div
+                            className="font-semibold uppercase tracking-wider text-[11px]"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {t.findingFields.fixLabel}
+                          </div>
+                          <p
+                            className="mt-1 leading-relaxed"
+                            style={{ color: "var(--text-primary)" }}
+                          >
+                            {localizedFix}
+                          </p>
                         </div>
 
                         <div>
@@ -720,7 +881,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                               ) : (
                                 <>
                                   <Copy className="h-3 w-3" />
-                                  Copy
+                                  {t.fixesSection.copyCode}
                                 </>
                               )}
                             </button>
@@ -733,14 +894,24 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                               border: "1px solid var(--border-subtle)",
                             }}
                           >
-                            {item.headerName}: {item.recommendedValue}
+                            {item.key === "content-security-policy" &&
+                            item.status !== "pass"
+                              ? `Content-Security-Policy-Report-Only: ${item.recommendedValue}`
+                              : `${item.headerName}: ${item.recommendedValue}`}
                           </div>
-                          <p
-                            className="mt-1.5 text-[11px]"
-                            style={{ color: "var(--text-secondary)" }}
+                        </div>
+
+                        <div className="pt-1">
+                          <a
+                            href={item.referenceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                            style={{ color: "var(--accent-blue)" }}
                           >
-                            {detail.recommendationNote}
-                          </p>
+                            {t.findingFields.referenceLabel}: {item.referenceLabel}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
                         </div>
                       </div>
                     )}
@@ -763,7 +934,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               </p>
 
               <div className="mt-4 space-y-3">
-                {activeLeaks.length === 0 && report.leaks.length === 0 ? (
+                {report.completeness === "unscored" ? (
+                  <div className="elevated-card rounded-xl p-3.5 text-xs">
+                    <StatusBadge status="unchecked" locale={locale} />
+                  </div>
+                ) : activeLeaks.length === 0 && report.leaks.length === 0 ? (
                   <div
                     className="flex items-start gap-2.5 rounded-xl p-3.5 text-xs"
                     style={{
@@ -791,17 +966,36 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     {report.leaks.map((leak, idx) => (
                       <div
                         key={`${leak.headerName}-${idx}`}
-                        className="elevated-card rounded-xl p-3.5 space-y-1.5"
+                        className="elevated-card rounded-xl p-3.5 space-y-2"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-xs font-semibold">
-                            {leak.headerName}: {leak.value}
+                            {leak.rawEvidence}
                           </span>
-                          <StatusBadge status={leak.status} locale={locale} />
+                          <div className="flex items-center gap-1.5">
+                            <SeverityPill severity={leak.severity} locale={locale} />
+                            <StatusBadge status={leak.status} locale={locale} />
+                          </div>
                         </div>
                         <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                           {locale === "id" ? leak.descriptionId : leak.description}
                         </p>
+                        {leak.status !== "pass" && (
+                          <p className="text-xs font-medium">
+                            {t.findingFields.fixLabel}:{" "}
+                            {locale === "id" ? leak.fixId : leak.fix}
+                          </p>
+                        )}
+                        <a
+                          href={leak.referenceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                          style={{ color: "var(--accent-blue)" }}
+                        >
+                          {leak.referenceLabel}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
                       </div>
                     ))}
                   </>
@@ -820,7 +1014,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               </p>
 
               <div className="mt-4 space-y-3">
-                {report.cookies.length === 0 ? (
+                {report.completeness === "unscored" ? (
+                  <div className="elevated-card rounded-xl p-3.5 text-xs">
+                    <StatusBadge status="unchecked" locale={locale} />
+                  </div>
+                ) : report.cookies.length === 0 ? (
                   <div
                     className="flex items-start gap-2.5 rounded-xl p-3.5 text-xs elevated-card"
                     style={{ color: "var(--text-secondary)" }}
@@ -837,53 +1035,24 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                         key={`${cookie.name}-${idx}`}
                         className="elevated-card rounded-xl p-3.5 space-y-2"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-xs font-bold break-all">
                             {cookie.name}
                           </span>
-                          <StatusBadge status={cookie.status} locale={locale} />
+                          <div className="flex items-center gap-1.5">
+                            <SeverityPill severity={cookie.severity} locale={locale} />
+                            <StatusBadge status={cookie.status} locale={locale} />
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-                          <span
-                            className="rounded px-2 py-0.5"
-                            style={{
-                              backgroundColor: cookie.secure
-                                ? "var(--accent-emerald-soft)"
-                                : "var(--accent-rose-soft)",
-                              color: cookie.secure
-                                ? "var(--accent-emerald)"
-                                : "var(--accent-rose)",
-                            }}
-                          >
-                            Secure: {cookie.secure ? "Yes" : "No"}
-                          </span>
-                          <span
-                            className="rounded px-2 py-0.5"
-                            style={{
-                              backgroundColor: cookie.httpOnly
-                                ? "var(--accent-emerald-soft)"
-                                : "var(--accent-amber-soft)",
-                              color: cookie.httpOnly
-                                ? "var(--accent-emerald)"
-                                : "var(--accent-amber)",
-                            }}
-                          >
-                            HttpOnly: {cookie.httpOnly ? "Yes" : "No"}
-                          </span>
-                          <span
-                            className="rounded px-2 py-0.5"
-                            style={{
-                              backgroundColor: cookie.sameSite
-                                ? "var(--accent-emerald-soft)"
-                                : "var(--accent-amber-soft)",
-                              color: cookie.sameSite
-                                ? "var(--accent-emerald)"
-                                : "var(--accent-amber)",
-                            }}
-                          >
-                            SameSite: {cookie.sameSite ?? "None set"}
-                          </span>
+                        <div
+                          className="rounded p-2 font-mono text-[11px] break-all"
+                          style={{
+                            backgroundColor: "var(--bg-code)",
+                            color: "#cbd5e1",
+                          }}
+                        >
+                          {cookie.rawEvidence}
                         </div>
 
                         {localizedIssues.length > 0 && (
@@ -896,6 +1065,24 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                             ))}
                           </ul>
                         )}
+
+                        {cookie.status !== "pass" && (
+                          <p className="text-xs font-medium">
+                            {t.findingFields.fixLabel}:{" "}
+                            {locale === "id" ? cookie.fixId : cookie.fix}
+                          </p>
+                        )}
+
+                        <a
+                          href={cookie.referenceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                          style={{ color: "var(--accent-blue)" }}
+                        >
+                          {cookie.referenceLabel}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
                       </div>
                     );
                   })
@@ -919,8 +1106,10 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 </p>
               </div>
 
-              {report.tls.available && (
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <SeverityPill severity={report.tls.severity} locale={locale} />
+                <StatusBadge status={report.tls.status} locale={locale} />
+                {report.tls.available && (
                   <span
                     className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold"
                     style={{
@@ -941,19 +1130,40 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                       ? t.tlsSection.trustedCert
                       : t.tlsSection.untrustedCert}
                   </span>
-                </div>
-              )}
+                )}
+              </div>
+            </div>
+
+            <div
+              className="mt-4 rounded-lg p-3 font-mono text-xs break-all"
+              style={{
+                backgroundColor: "var(--bg-code)",
+                color: "#cbd5e1",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              {report.tls.rawEvidence}
             </div>
 
             {!report.tls.available ? (
               <div
-                className="mt-5 rounded-xl p-4 text-xs"
+                className="mt-4 rounded-xl p-4 text-xs space-y-2"
                 style={{
-                  backgroundColor: "var(--accent-rose-soft)",
-                  color: "var(--accent-rose)",
+                  backgroundColor:
+                    report.tls.status === "unchecked"
+                      ? "var(--bg-elevated)"
+                      : "var(--accent-rose-soft)",
+                  color:
+                    report.tls.status === "unchecked"
+                      ? "var(--text-secondary)"
+                      : "var(--accent-rose)",
                 }}
               >
-                {report.tls.error ?? t.tlsSection.tlsUnavailable}
+                <p>{locale === "id" ? report.tls.explanationId : report.tls.explanation}</p>
+                <p className="font-medium">
+                  {t.findingFields.fixLabel}:{" "}
+                  {locale === "id" ? report.tls.fixId : report.tls.fix}
+                </p>
               </div>
             ) : (
               <div className="mt-5 space-y-5">
@@ -1007,29 +1217,42 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 {/* TLS Details Grid */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.protocol}
                     </div>
                     <div className="mt-1 font-mono text-sm font-semibold">
-                      {report.tls.protocol ?? "Unknown"}
+                      {report.tls.protocol ?? t.summary.notApplicable}
                     </div>
                   </div>
 
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.cipherSuite}
                     </div>
                     <div className="mt-1 font-mono text-xs font-semibold break-all">
-                      {report.tls.cipherName ?? "Unknown"}
+                      {report.tls.cipherName ?? t.summary.notApplicable}
                     </div>
                   </div>
 
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.httpToHttps}
                     </div>
                     <div className="mt-1 text-xs font-semibold">
-                      {report.tls.redirectsHttpToHttps === true ? (
+                      {report.tls.httpToHttpsStatus === "unchecked" ? (
+                        <span style={{ color: "var(--text-secondary)" }}>
+                          {t.status.unchecked}
+                        </span>
+                      ) : report.tls.redirectsHttpToHttps === true ? (
                         <span style={{ color: "var(--accent-emerald)" }}>
                           {t.tlsSection.enforced}
                         </span>
@@ -1046,16 +1269,22 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   </div>
 
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.issuer}
                     </div>
                     <div className="mt-1 text-xs font-semibold break-words">
-                      {report.tls.issuer ?? "Unknown"}
+                      {report.tls.issuer ?? t.summary.notApplicable}
                     </div>
                   </div>
 
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.subject}
                     </div>
                     <div className="mt-1 font-mono text-xs font-semibold break-all">
@@ -1064,7 +1293,10 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   </div>
 
                   <div className="elevated-card rounded-xl p-3.5">
-                    <div className="text-[11px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <div
+                      className="text-[11px] uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
                       {t.tlsSection.sanCount}
                     </div>
                     <div className="mt-1 font-mono text-xs font-semibold">
@@ -1084,13 +1316,29 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 </div>
               </div>
             )}
+
+            <div className="mt-4">
+              <a
+                href={report.tls.referenceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                style={{ color: "var(--accent-blue)" }}
+              >
+                {t.findingFields.referenceLabel}: {report.tls.referenceLabel}
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
           </section>
 
           {/* DNS Security Section */}
           <section className="surface-card rounded-2xl p-5 sm:p-6">
             <h3 className="text-base font-semibold">
               {t.tlsSection.dnsTitle}{" "}
-              <span className="font-mono text-sm font-normal" style={{ color: "var(--text-secondary)" }}>
+              <span
+                className="font-mono text-sm font-normal"
+                style={{ color: "var(--text-secondary)" }}
+              >
                 ({report.dns.domain})
               </span>
             </h3>
@@ -1127,25 +1375,45 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                       <span className="font-mono text-sm font-bold">{dnsItem.title}</span>
                       <DnsStatusBadge status={dnsItem.record.status} locale={locale} />
                     </div>
-                    <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                    <SeverityPill severity={dnsItem.record.severity} locale={locale} />
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
                       {dnsItem.desc}
                     </p>
                     <p className="text-xs font-medium">
                       {locale === "id" ? dnsItem.record.detailId : dnsItem.record.detail}
                     </p>
+                    {dnsItem.record.status === "missing" && (
+                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                        <strong>{t.findingFields.fixLabel}:</strong>{" "}
+                        {locale === "id" ? dnsItem.record.fixId : dnsItem.record.fix}
+                      </p>
+                    )}
                   </div>
 
-                  <div
-                    className="rounded-lg p-2.5 font-mono text-[11px] break-all max-h-28 overflow-y-auto"
-                    style={{
-                      backgroundColor: "var(--bg-code)",
-                      color: dnsItem.record.records.length > 0 ? "#a7f3d0" : "#94a3b8",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    {dnsItem.record.records.length > 0
-                      ? dnsItem.record.records.join("\n")
-                      : t.tlsSection.noRecordsFound}
+                  <div className="space-y-2">
+                    <div
+                      className="rounded-lg p-2.5 font-mono text-[11px] break-all max-h-28 overflow-y-auto"
+                      style={{
+                        backgroundColor: "var(--bg-code)",
+                        color: dnsItem.record.records.length > 0 ? "#a7f3d0" : "#94a3b8",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      {dnsItem.record.rawEvidence}
+                    </div>
+                    <a
+                      href={dnsItem.record.referenceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                      style={{ color: "var(--accent-blue)" }}
+                    >
+                      {dnsItem.record.referenceLabel}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 </div>
               ))}
@@ -1164,7 +1432,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </p>
           </div>
 
-          {report.missingOrWeakCount === 0 ? (
+          {report.completeness === "unscored" ? (
+            <div className="elevated-card rounded-xl p-5 text-xs">
+              {locale === "id" ? report.httpOutcomeReasonId : report.httpOutcomeReason}
+            </div>
+          ) : report.missingOrWeakCount === 0 ? (
             <div
               className="flex items-center gap-3 rounded-xl p-5"
               style={{
@@ -1185,6 +1457,20 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </div>
           ) : (
             <>
+              {report.fixes[selectedStack].targetedHeaders.includes(
+                "Content-Security-Policy"
+              ) && (
+                <div
+                  className="rounded-xl p-3.5 text-xs"
+                  style={{
+                    backgroundColor: "var(--accent-blue-soft)",
+                    color: "var(--accent-blue)",
+                  }}
+                >
+                  {t.findingFields.cspReportOnlyNote}
+                </div>
+              )}
+
               {/* Targeted Headers Pills */}
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
@@ -1331,7 +1617,6 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </div>
           </div>
 
-          {/* Search Input */}
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
@@ -1351,7 +1636,6 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             />
           </div>
 
-          {/* Raw Table */}
           <div
             className="overflow-x-auto rounded-xl border"
             style={{ borderColor: "var(--border-subtle)" }}

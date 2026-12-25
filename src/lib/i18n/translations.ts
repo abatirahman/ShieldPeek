@@ -50,6 +50,7 @@ export interface TranslationDictionary {
     securityScore: string;
     outOf100: string;
     responseTime: string;
+    scannedAtLabel: string;
     finalUrl: string;
     tlsProtocol: string;
     certExpiry: string;
@@ -65,6 +66,12 @@ export interface TranslationDictionary {
     passedHeaders: string;
     issuesFound: string;
     allClear: string;
+    incompleteBadge: string;
+    incompleteNoticeTitle: string;
+    provisionalBadge: string;
+    unscoredBadge: string;
+    unscoredNoticeTitle: string;
+    noHttpStatus: string;
   };
   tabs: {
     headersCookies: string;
@@ -76,9 +83,23 @@ export interface TranslationDictionary {
     pass: string;
     warn: string;
     fail: string;
+    unchecked: string;
     present: string;
     missing: string;
     error: string;
+  };
+  severity: {
+    label: string;
+    high: string;
+    medium: string;
+    low: string;
+    info: string;
+  };
+  findingFields: {
+    rawEvidence: string;
+    fixLabel: string;
+    referenceLabel: string;
+    cspReportOnlyNote: string;
   };
   headersSection: {
     coreHeadersTitle: string;
@@ -222,6 +243,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
       securityScore: "Security Score",
       outOf100: "/ 100",
       responseTime: "Latency",
+      scannedAtLabel: "Scanned",
       finalUrl: "Final Endpoint",
       tlsProtocol: "TLS / Cipher",
       certExpiry: "Certificate Validity",
@@ -237,6 +259,12 @@ export const translations: Record<Locale, TranslationDictionary> = {
       passedHeaders: "headers passed",
       issuesFound: "header issue(s) to harden",
       allClear: "All 8 core headers hardened",
+      incompleteBadge: "Incomplete",
+      incompleteNoticeTitle: "Some secondary checks could not be completed (grade withheld):",
+      provisionalBadge: "Provisional",
+      unscoredBadge: "Unscored",
+      unscoredNoticeTitle: "Main HTTP response could not be checked (no score or grade):",
+      noHttpStatus: "No HTTP Response",
     },
     tabs: {
       headersCookies: "Security Headers & Cookies",
@@ -248,9 +276,24 @@ export const translations: Record<Locale, TranslationDictionary> = {
       pass: "PASS",
       warn: "WARN",
       fail: "FAIL",
+      unchecked: "COULD NOT CHECK",
       present: "CONFIGURED",
       missing: "MISSING",
-      error: "LOOKUP TIMEOUT",
+      error: "COULD NOT CHECK",
+    },
+    severity: {
+      label: "Severity",
+      high: "High",
+      medium: "Medium",
+      low: "Low",
+      info: "Info",
+    },
+    findingFields: {
+      rawEvidence: "Raw Evidence",
+      fixLabel: "Recommended Fix",
+      referenceLabel: "Reference",
+      cspReportOnlyNote:
+        "Rollout tip: Deploy as Content-Security-Policy-Report-Only first to monitor violations without breaking pages before enforcing Content-Security-Policy.",
     },
     headersSection: {
       coreHeadersTitle: "HTTP Security Headers (8 Core Controls)",
@@ -470,6 +513,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
       securityScore: "Skor Keamanan",
       outOf100: "/ 100",
       responseTime: "Waktu Respons",
+      scannedAtLabel: "Waktu Pindai",
       finalUrl: "URL Akhir",
       tlsProtocol: "TLS / Cipher",
       certExpiry: "Masa Berlaku Sertifikat",
@@ -485,6 +529,12 @@ export const translations: Record<Locale, TranslationDictionary> = {
       passedHeaders: "header lulus",
       issuesFound: "header perlu diperkuat",
       allClear: "Seluruh 8 header inti aman",
+      incompleteBadge: "Tidak Lengkap",
+      incompleteNoticeTitle: "Beberapa pemeriksaan sekunder tidak dapat diselesaikan (nilai huruf ditahan):",
+      provisionalBadge: "Provisional",
+      unscoredBadge: "Tanpa Skor",
+      unscoredNoticeTitle: "Respons HTTP utama tidak dapat diperiksa (tanpa skor atau nilai):",
+      noHttpStatus: "Tanpa Respons HTTP",
     },
     tabs: {
       headersCookies: "Header Keamanan & Cookie",
@@ -496,9 +546,24 @@ export const translations: Record<Locale, TranslationDictionary> = {
       pass: "AMAN",
       warn: "PERINGATAN",
       fail: "GAGAL",
+      unchecked: "TIDAK DAPAT DIPERIKSA",
       present: "TERKONFIGURASI",
       missing: "TIDAK ADA",
-      error: "TIMEOUT DNS",
+      error: "TIDAK DAPAT DIPERIKSA",
+    },
+    severity: {
+      label: "Keparahan",
+      high: "Tinggi",
+      medium: "Sedang",
+      low: "Rendah",
+      info: "Info",
+    },
+    findingFields: {
+      rawEvidence: "Bukti Mentah",
+      fixLabel: "Saran Perbaikan",
+      referenceLabel: "Referensi",
+      cspReportOnlyNote:
+        "Tips penerapan: Gunakan Content-Security-Policy-Report-Only terlebih dahulu untuk memantau pelanggaran tanpa merusak halaman sebelum mengaktifkan Content-Security-Policy.",
     },
     headersSection: {
       coreHeadersTitle: "Header Keamanan HTTP (8 Kontrol Utama)",

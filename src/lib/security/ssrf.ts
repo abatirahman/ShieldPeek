@@ -1,3 +1,4 @@
+import type { LookupAddress } from "node:dns";
 import dns from "node:dns/promises";
 import net from "node:net";
 
@@ -26,20 +27,23 @@ export class SsrfError extends Error {
 
 export interface DnsLookupRecord {
   address: string;
-  family: number;
+  family: 4 | 6;
 }
 
-export type DnsLookupFn = (hostname: string) => Promise<DnsLookupRecord[]>;
+export type DnsLookupFn = (
+  hostname: string
+) => Promise<Array<{ address: string; family: number }>>;
 
 export interface ValidatedTarget {
   url: URL;
   normalizedUrl: string;
   hostname: string;
   resolvedAddresses: string[];
+  resolvedRecords: DnsLookupRecord[];
 }
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
-const ALLOWED_PORTS = new Set(["", "80", "443"]);
+const DNS_LOOKUP_TIMEOUT_MS = 3_000;
 
 const BLOCKED_EXACT_HOSTNAMES = new Set([
   "localhost",
@@ -104,17 +108,21 @@ function inCidrV4(ipUint32: number, networkUint32: number, prefixBits: number): 
 }
 
 const BLOCKED_IPV4_CIDRS: Array<[number, number]> = [
-  [0x00000000, 8], // 0.0.0.0/8 ("This" network)
-  [0x0a000000, 8], // 10.0.0.0/8 (RFC 1918 Private)
-  [0x64400000, 10], // 100.64.0.0/10 (RFC 6598 Shared / CGNAT)
-  [0x7f000000, 8], // 127.0.0.0/8 (Loopback)
-  [0xa9fe0000, 16], // 169.254.0.0/16 (Link-local & Cloud Metadata 169.254.169.254)
-  [0xac100000, 12], // 172.16.0.0/12 (RFC 1918 Private)
-  [0xc0000000, 24], // 192.0.0.0/24 (IETF Protocol Assignments)
-  [0xc0a80000, 16], // 192.168.0.0/16 (RFC 1918 Private)
-  [0xc6120000, 15], // 198.18.0.0/15 (Benchmarking)
-  [0xe0000000, 4], // 224.0.0.0/4 (Multicast)
-  [0xf0000000, 4], // 240.0.0.0/4 (Reserved & Broadcast 255.255.255.255)
+  [0x00000000, 8], // 0.0.0.0/8 ("This" host/network, RFC 1122)
+  [0x0a000000, 8], // 10.0.0.0/8 (Private-Use, RFC 1918)
+  [0x64400000, 10], // 100.64.0.0/10 (Shared CGNAT Address Space, RFC 6598)
+  [0x7f000000, 8], // 127.0.0.0/8 (Loopback, RFC 1122)
+  [0xa9fe0000, 16], // 169.254.0.0/16 (Link-Local & Cloud Metadata 169.254.169.254, RFC 3927)
+  [0xac100000, 12], // 172.16.0.0/12 (Private-Use, RFC 1918)
+  [0xc0000000, 24], // 192.0.0.0/24 (IETF Protocol Assignments, RFC 6890)
+  [0xc0000200, 24], // 192.0.2.0/24 (TEST-NET-1 Documentation, RFC 5737)
+  [0xc0586300, 24], // 192.88.99.0/24 (6to4 Relay Anycast, deprecated RFC 7526)
+  [0xc0a80000, 16], // 192.168.0.0/16 (Private-Use, RFC 1918)
+  [0xc6120000, 15], // 198.18.0.0/15 (Benchmarking, RFC 2544)
+  [0xc6336400, 24], // 198.51.100.0/24 (TEST-NET-2 Documentation, RFC 5737)
+  [0xcb007100, 24], // 203.0.113.0/24 (TEST-NET-3 Documentation, RFC 5737)
+  [0xe0000000, 4], // 224.0.0.0/4 (Multicast, RFC 5771)
+  [0xf0000000, 4], // 240.0.0.0/4 (Reserved & Limited Broadcast 255.255.255.255, RFC 1112)
 ];
 
 export function isPublicIPv4(ip: string): boolean {
@@ -149,7 +157,7 @@ export function expandIPv6ToGroups(rawIp: string): number[] | null {
 
   let working = trimmed.toLowerCase();
 
-  // Convert trailing dotted-quad IPv4 (e.g. ::ffff:127.0.0.1) into two 16-bit hex groups
+  // Convert trailing dotted-quad IPv4 (e.g. ::ffff:127.0.0.1 or 64:ff9b::10.0.0.1) into two 16-bit hex groups
   const lastColon = working.lastIndexOf(":");
   if (lastColon !== -1 && working.slice(lastColon + 1).includes(".")) {
     const ipv4Tail = working.slice(lastColon + 1);
@@ -202,80 +210,50 @@ export function expandIPv6ToGroups(rawIp: string): number[] | null {
   return groups.length === 8 ? groups : null;
 }
 
-function groupsToIPv4String(high16: number, low16: number): string {
-  const a = (high16 >>> 8) & 0xff;
-  const b = high16 & 0xff;
-  const c = (low16 >>> 8) & 0xff;
-  const d = low16 & 0xff;
-  return `${a}.${b}.${c}.${d}`;
-}
-
+/**
+ * Strict whitelist-first IPv6 check:
+ * - Blocks ALL IPv4-mapped (::ffff:0:0/96), IPv4-translated (::ffff:0:0:0/96),
+ *   IPv4-compatible (::/96), NAT64 well-known & local-use (64:ff9b::/96, 64:ff9b:1::/48,
+ *   covering all RFC 6052 prefix lengths /32../96), 6to4 (2002::/16), Teredo & IETF
+ *   protocol blocks (2001:0000::/23, including 2001::/32 Teredo, 2001:2::/48 Benchmarking,
+ *   2001:10::/28 & 2001:20::/28 ORCHIDv1/v2), Documentation (2001:db8::/32),
+ *   ULA (fc00::/7), Link-Local (fe80::/10), Multicast (ff00::/8), Loopback (::1),
+ *   Unspecified (::), and Discard (100::/64).
+ * - Permits ONLY globally routable IANA Global Unicast (2000::/3) outside special blocks.
+ */
 export function isPublicIPv6(ip: string): boolean {
   const g = expandIPv6ToGroups(ip);
   if (!g) {
     return false;
   }
 
-  const first6Zero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
-  const first5Zero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
-
-  // Unspecified (::) and Loopback (::1)
-  if (first6Zero && g[6] === 0 && (g[7] === 0 || g[7] === 1)) {
+  // Must reside inside IANA Global Unicast 2000::/3 (0x2000..0x3fff).
+  // This automatically rejects ::, ::1, ::ffff:0:0/96 (IPv4-mapped),
+  // 64:ff9b::/96 & 64:ff9b:1::/48 (NAT64), 100::/64 (Discard),
+  // fc00::/7 (ULA), fe80::/10 (Link-Local), fec0::/10 (Site-Local), and ff00::/8 (Multicast).
+  if ((g[0] & 0xe000) !== 0x2000) {
     return false;
   }
 
-  // IPv4-mapped IPv6 (::ffff:0:0/96, e.g. ::ffff:127.0.0.1 or ::ffff:169.254.169.254)
-  if (first5Zero && g[5] === 0xffff) {
-    return isPublicIPv4(groupsToIPv4String(g[6], g[7]));
-  }
-
-  // IPv4-translated IPv6 (::ffff:0:0:0/96)
-  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0xffff && g[5] === 0) {
-    return isPublicIPv4(groupsToIPv4String(g[6], g[7]));
-  }
-
-  // IPv4-compatible IPv6 (::/96 other than :: and ::1)
-  if (first6Zero) {
-    return isPublicIPv4(groupsToIPv4String(g[6], g[7]));
-  }
-
-  // NAT64 well-known & local-use prefixes (64:ff9b::/96 and 64:ff9b:1::/48)
-  if (g[0] === 0x0064 && g[1] === 0xff9b) {
-    return isPublicIPv4(groupsToIPv4String(g[6], g[7]));
-  }
-
-  // 6to4 (2002::/16) embeds IPv4 in groups[1..2]
+  // Reject 6to4 transition addresses (2002::/16, deprecated RFC 7526)
   if (g[0] === 0x2002) {
-    return isPublicIPv4(groupsToIPv4String(g[1], g[2]));
-  }
-
-  // Unique Local Address (fc00::/7 -> fc00..fdff)
-  if ((g[0] & 0xfe00) === 0xfc00) {
     return false;
   }
 
-  // Link-Local Unicast (fe80::/10 -> fe80..febf)
-  if ((g[0] & 0xffc0) === 0xfe80) {
+  // Reject IETF Protocol Assignments (2001:0000::/23 -> g[0] === 0x2001 && g[1] < 0x0200)
+  // Covers Teredo (2001:0000::/32), Benchmarking (2001:0002::/48),
+  // ORCHID (2001:0010::/28), ORCHIDv2 (2001:0020::/28), NAT64 discovery, etc.
+  if (g[0] === 0x2001 && (g[1] & 0xfe00) === 0x0000) {
     return false;
   }
 
-  // Deprecated Site-Local (fec0::/10 -> fec0..feff)
-  if ((g[0] & 0xffc0) === 0xfec0) {
-    return false;
-  }
-
-  // Multicast (ff00::/8)
-  if ((g[0] & 0xff00) === 0xff00) {
-    return false;
-  }
-
-  // Discard-only prefix (100::/64)
-  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) {
-    return false;
-  }
-
-  // Documentation prefix (2001:db8::/32)
+  // Reject Documentation prefix (2001:db8::/32, RFC 3849)
   if (g[0] === 0x2001 && g[1] === 0x0db8) {
+    return false;
+  }
+
+  // Reject Direct Delegation AS112 Service (2620:4f:8000::/48, RFC 7534)
+  if (g[0] === 0x2620 && g[1] === 0x004f && g[2] === 0x8000) {
     return false;
   }
 
@@ -321,7 +299,6 @@ export function isBlockedHostname(rawHostname: string): boolean {
     if (!stripped.includes(".")) {
       return true;
     }
-    // Reject pure numeric single/multi segments that fail valid TLD rules (e.g. 0x7f000001)
     const labels = stripped.split(".");
     const tld = labels[labels.length - 1];
     if (!tld || /^\d+$/.test(tld) || !/^[a-z0-9-]{2,63}$/.test(tld)) {
@@ -334,8 +311,8 @@ export function isBlockedHostname(rawHostname: string): boolean {
 
 /**
  * Normalize and syntactically validate a user-supplied URL or domain string.
- * Rejects bad schemes, embedded credentials, non-standard ports, internal hostnames,
- * and private IP literals before any network call is attempted.
+ * Rejects bad schemes, embedded credentials, non-standard ports (allowing only 80 for HTTP
+ * and 443 for HTTPS), internal hostnames, and private IP literals before any network call.
  */
 export function normalizeTargetUrl(rawInput: string): URL {
   const trimmed = rawInput.trim();
@@ -375,7 +352,6 @@ export function normalizeTargetUrl(rawInput: string): URL {
     );
   }
 
-  // Also guard against raw '@' in authority when username/password might be empty (e.g., https://@example.com)
   const authorityMatch = candidate.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#]*)/);
   if (authorityMatch && authorityMatch[1].includes("@")) {
     throw new SsrfError(
@@ -384,11 +360,15 @@ export function normalizeTargetUrl(rawInput: string): URL {
     );
   }
 
-  if (!ALLOWED_PORTS.has(parsed.port)) {
-    throw new SsrfError(
-      "NON_STANDARD_PORT",
-      `Port ${parsed.port} is not allowed. Only standard web ports (80 and 443) are permitted.`
-    );
+  // Strictly allow only port 80 on http: and port 443 on https: (note: URL normalizes default ports to "")
+  if (parsed.port !== "") {
+    const allowedExplicitPort = parsed.protocol === "http:" ? "80" : "443";
+    if (parsed.port !== allowedExplicitPort) {
+      throw new SsrfError(
+        "NON_STANDARD_PORT",
+        `Port ${parsed.port} is not allowed for ${parsed.protocol}. Only standard ports 80 (HTTP) and 443 (HTTPS) are permitted.`
+      );
+    }
   }
 
   const rawHost = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
@@ -396,12 +376,12 @@ export function normalizeTargetUrl(rawInput: string): URL {
     throw new SsrfError("INVALID_URL", "Target URL is missing a valid hostname.");
   }
 
-  // Check IP literals immediately
   if (net.isIP(rawHost) !== 0) {
     if (!isPublicIp(rawHost)) {
       throw new SsrfError(
         "PRIVATE_IP_BLOCKED",
-        `Target IP address (${rawHost}) is private, loopback, link-local, or reserved.`
+        `Target IP address (${rawHost}) is private, loopback, link-local, or reserved.`,
+        403
       );
     }
     return parsed;
@@ -418,7 +398,22 @@ export function normalizeTargetUrl(rawInput: string): URL {
 }
 
 const defaultDnsLookup: DnsLookupFn = async (hostname: string) => {
-  return dns.lookup(hostname, { all: true, verbatim: true });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`DNS lookup timed out after ${DNS_LOOKUP_TIMEOUT_MS}ms`));
+    }, DNS_LOOKUP_TIMEOUT_MS);
+
+    dns
+      .lookup(hostname, { all: true, verbatim: true })
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
 };
 
 /**
@@ -431,18 +426,19 @@ export async function validateTargetUrl(
 ): Promise<ValidatedTarget> {
   const parsed = normalizeTargetUrl(rawInput);
   const cleanHost = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  const literalVersion = net.isIP(cleanHost);
 
-  // Direct IP literal already validated in normalizeTargetUrl
-  if (net.isIP(cleanHost) !== 0) {
+  if (literalVersion === 4 || literalVersion === 6) {
     return {
       url: parsed,
       normalizedUrl: parsed.toString(),
       hostname: cleanHost,
       resolvedAddresses: [cleanHost],
+      resolvedRecords: [{ address: cleanHost, family: literalVersion }],
     };
   }
 
-  let records: DnsLookupRecord[];
+  let records: Array<{ address: string; family: number }>;
   try {
     records = await lookupFn(cleanHost);
   } catch {
@@ -462,8 +458,11 @@ export async function validateTargetUrl(
   }
 
   const resolvedAddresses: string[] = [];
+  const resolvedRecords: DnsLookupRecord[] = [];
+
   for (const record of records) {
-    if (!record?.address || !isPublicIp(record.address)) {
+    const detectedFamily = record?.address ? net.isIP(record.address) : 0;
+    if (!record?.address || (detectedFamily !== 4 && detectedFamily !== 6) || !isPublicIp(record.address)) {
       throw new SsrfError(
         "PRIVATE_IP_BLOCKED",
         `Hostname "${cleanHost}" resolved to a non-public IP address (${record?.address ?? "unknown"}). Request blocked by anti-SSRF policy.`,
@@ -471,6 +470,10 @@ export async function validateTargetUrl(
       );
     }
     resolvedAddresses.push(record.address);
+    resolvedRecords.push({
+      address: record.address,
+      family: detectedFamily,
+    });
   }
 
   return {
@@ -478,74 +481,123 @@ export async function validateTargetUrl(
     normalizedUrl: parsed.toString(),
     hostname: cleanHost.toLowerCase(),
     resolvedAddresses,
+    resolvedRecords,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Lightweight Per-IP In-Memory Rate Limiter
-// ---------------------------------------------------------------------------
+/**
+ * Creates a DNS-rebinding-proof `net.LookupFunction` bound to a single validated hostname
+ * and its pre-validated public IP records.
+ *
+ * Correctly handles both single-address callbacks (`callback(err, address, family)`)
+ * and `options.all === true` array callbacks (`callback(err, [{ address, family }])`),
+ * which Node.js v20+ Happy Eyeballs (`autoSelectFamily`) passes by default.
+ */
+export function createPinnedLookup(
+  expectedHostname: string,
+  validatedRecords: DnsLookupRecord[]
+): net.LookupFunction {
+  const normalizedExpected = expectedHostname
+    .trim()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "")
+    .toLowerCase();
 
-interface RateBucket {
-  timestamps: number[];
-}
+  if (validatedRecords.length === 0) {
+    throw new SsrfError(
+      "DNS_RESOLUTION_FAILED",
+      `Cannot create pinned lookup for "${expectedHostname}" without validated records.`
+    );
+  }
 
-const rateBuckets = new Map<string, RateBucket>();
-const MAX_BUCKETS = 2000;
-
-export interface RateLimitResult {
-  allowed: boolean;
-  remaining: number;
-  retryAfterSeconds: number;
-}
-
-export function checkRateLimit(
-  clientIp: string,
-  maxRequests = 20,
-  windowMs = 60_000,
-  now = Date.now()
-): RateLimitResult {
-  const key = clientIp.trim() || "anonymous";
-
-  // Prune old buckets opportunistically to keep memory strictly bounded
-  if (rateBuckets.size > MAX_BUCKETS) {
-    for (const [bucketKey, bucket] of rateBuckets) {
-      const active = bucket.timestamps.filter((t) => now - t < windowMs);
-      if (active.length === 0) {
-        rateBuckets.delete(bucketKey);
-      } else {
-        bucket.timestamps = active;
-      }
-      if (rateBuckets.size <= MAX_BUCKETS / 2) {
-        break;
-      }
+  for (const rec of validatedRecords) {
+    if (!isPublicIp(rec.address)) {
+      throw new SsrfError(
+        "PRIVATE_IP_BLOCKED",
+        `Pinned lookup rejected non-public IP "${rec.address}".`,
+        403
+      );
     }
   }
 
-  const existing = rateBuckets.get(key) ?? { timestamps: [] };
-  const activeTimestamps = existing.timestamps.filter((t) => now - t < windowMs);
+  return ((
+    hostname: string,
+    options: unknown,
+    callback?: unknown
+  ) => {
+    const actualCallback = (typeof options === "function" ? options : callback) as (
+      err: NodeJS.ErrnoException | null,
+      addressOrList?: string | LookupAddress[],
+      family?: number
+    ) => void;
 
-  if (activeTimestamps.length >= maxRequests) {
-    const oldest = activeTimestamps[0] ?? now;
-    const retryAfterSeconds = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
-    existing.timestamps = activeTimestamps;
-    rateBuckets.set(key, existing);
-    return {
-      allowed: false,
-      remaining: 0,
-      retryAfterSeconds,
-    };
-  }
+    const opts: { family?: number | "IPv4" | "IPv6"; all?: boolean } =
+      typeof options === "number"
+        ? { family: options }
+        : typeof options === "object" && options !== null
+          ? (options as { family?: number | "IPv4" | "IPv6"; all?: boolean })
+          : {};
 
-  activeTimestamps.push(now);
-  rateBuckets.set(key, { timestamps: activeTimestamps });
+    const normalizedRequested = hostname
+      .trim()
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.+$/, "")
+      .toLowerCase();
 
-  return {
-    allowed: true,
-    remaining: Math.max(0, maxRequests - activeTimestamps.length),
-    retryAfterSeconds: 0,
-  };
+    if (normalizedRequested !== normalizedExpected) {
+      const mismatchErr = Object.assign(
+        new SsrfError(
+          "BLOCKED_HOSTNAME",
+          `Pinned lookup blocked unexpected hostname "${hostname}" (expected "${expectedHostname}").`,
+          403
+        ),
+        { code: "EACCES" }
+      );
+      actualCallback(mismatchErr);
+      return;
+    }
+
+    const wantedFamily =
+      opts.family === 4 || opts.family === "IPv4"
+        ? 4
+        : opts.family === 6 || opts.family === "IPv6"
+          ? 6
+          : 0;
+
+    const matching =
+      wantedFamily === 0
+        ? validatedRecords
+        : validatedRecords.filter((r) => r.family === wantedFamily);
+
+    if (matching.length === 0) {
+      const notFoundErr = Object.assign(new Error(`queryA/AAAA ENODATA ${hostname}`), {
+        code: "ENOTFOUND",
+      });
+      if (opts.all) {
+        actualCallback(notFoundErr, []);
+      } else {
+        actualCallback(notFoundErr);
+      }
+      return;
+    }
+
+    if (opts.all) {
+      const list: LookupAddress[] = matching.map((r) => ({
+        address: r.address,
+        family: r.family,
+      }));
+      actualCallback(null, list);
+      return;
+    }
+
+    const first = matching[0]!;
+    actualCallback(null, first.address, first.family);
+  }) as net.LookupFunction;
 }
 
-export function resetRateLimiter(): void {
-  rateBuckets.clear();
-}
+// Re-export synchronous in-memory rate-limit primitives for backward compatibility & unit tests
+export {
+  checkMemoryRateLimit as checkRateLimit,
+  resetMemoryRateLimiter as resetRateLimiter,
+  type RateLimitResult,
+} from "@/lib/security/rate-limit";

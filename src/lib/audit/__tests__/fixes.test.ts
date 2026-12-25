@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { evaluateSecurityPosture } from "@/lib/audit/scoring";
+import { buildUncheckedHeaders, evaluateSecurityPosture } from "@/lib/audit/scoring";
 import { FIX_STACK_ORDER, generateSmartFixes } from "@/lib/audit/fixes";
 import { generateJsonReport, generateMarkdownReport } from "@/lib/audit/export";
 import type { ScanReport } from "@/lib/audit/types";
 
-describe("Dynamic Smart Fix Generator & Report Exporter", () => {
+describe("Dynamic Smart Fix Generator & Report Exporter (Phase 1)", () => {
   it("generates remediation configs ONLY for missing or weak headers and omits passing ones", () => {
-    // 6 headers passing, only X-Frame-Options (missing) and Permissions-Policy (missing) failing
     const evaluation = evaluateSecurityPosture({
       headers: {
         "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
@@ -27,22 +26,38 @@ describe("Dynamic Smart Fix Generator & Report Exporter", () => {
       const snippet = fixes[stackId];
       expect(snippet.targetedHeaders).toEqual(["X-Frame-Options", "Permissions-Policy"]);
 
-      // Must include missing headers
-      if (stackId === "express") {
-        expect(snippet.code).toContain("X-Frame-Options");
-        expect(snippet.code).toContain("Permissions-Policy");
-      } else {
-        expect(snippet.code).toContain("X-Frame-Options");
-        expect(snippet.code).toContain("Permissions-Policy");
-      }
+      expect(snippet.code).toContain("X-Frame-Options");
+      expect(snippet.code).toContain("Permissions-Policy");
 
-      // Must strictly OMIT all 6 passing headers
       expect(snippet.code).not.toContain("Strict-Transport-Security");
       expect(snippet.code).not.toContain("Content-Security-Policy");
       expect(snippet.code).not.toContain("X-Content-Type-Options");
       expect(snippet.code).not.toContain("Referrer-Policy");
       expect(snippet.code).not.toContain("Cross-Origin-Opener-Policy");
       expect(snippet.code).not.toContain("Cross-Origin-Resource-Policy");
+    }
+  });
+
+  it("includes Content-Security-Policy-Report-Only rollout guidance when CSP is missing or weak", () => {
+    const evaluation = evaluateSecurityPosture({
+      headers: {
+        "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+      },
+      isHttps: true,
+    });
+
+    const fixes = generateSmartFixes(evaluation.headers);
+    for (const stackId of FIX_STACK_ORDER) {
+      expect(fixes[stackId].code).toContain("Content-Security-Policy-Report-Only");
+    }
+  });
+
+  it("does not treat unchecked headers as missing headers", () => {
+    const unchecked = buildUncheckedHeaders("HTTP timed out", "HTTP timeout");
+    const fixes = generateSmartFixes(unchecked);
+    for (const stackId of FIX_STACK_ORDER) {
+      expect(fixes[stackId].targetedHeaders).toHaveLength(0);
+      expect(fixes[stackId].code).toContain("Main HTTP response could not be checked");
     }
   });
 
@@ -68,7 +83,7 @@ describe("Dynamic Smart Fix Generator & Report Exporter", () => {
     }
   });
 
-  it("exports clean Markdown and JSON reports", () => {
+  it("exports clean Markdown and JSON reports including completeness and unchecked items", () => {
     const evaluation = evaluateSecurityPosture({
       headers: { "X-Content-Type-Options": "nosniff" },
       isHttps: true,
@@ -83,16 +98,32 @@ describe("Dynamic Smart Fix Generator & Report Exporter", () => {
       statusCode: 200,
       responseTimeMs: 142,
       scannedAt: "2026-12-25T16:00:00.000Z",
+      completeness: "incomplete",
+      httpOutcome: "ok",
+      httpOutcomeReason: null,
+      httpOutcomeReasonId: null,
+      uncheckedItems: ["DNS CAA record query timed out or failed."],
+      uncheckedItemsId: ["Kueri record DNS CAA mengalami timeout atau gagal."],
       redirects: [],
       score: evaluation.score,
-      grade: evaluation.grade,
-      breakdown: evaluation.breakdown,
+      scoreIsProvisional: true,
+      provisionalMaxDeduction: 10,
+      provisionalReason:
+        "Provisional score: port 80 HTTP → HTTPS redirect could not be checked; up to 10 points could still be deducted if port 80 serves plaintext HTTP without redirecting to HTTPS.",
+      provisionalReasonId:
+        "Skor provisional: pengalihan HTTP → HTTPS pada port 80 tidak dapat diperiksa; hingga 10 poin masih dapat dikurangi jika port 80 melayani HTTP tanpa pengalihan ke HTTPS.",
+      grade: null,
+      breakdown: { ...evaluation.breakdown, grade: null },
+      cspReportOnly: null,
       headers: evaluation.headers,
       leaks: evaluation.leaks,
       cookies: evaluation.cookies,
+      findings: [],
       rawHeaders: evaluation.rawHeaders,
       tls: {
         available: true,
+        status: "pass",
+        severity: "info",
         checkedHost: "example.com",
         protocol: "TLSv1.3",
         cipherName: "TLS_AES_256_GCM_SHA384",
@@ -109,13 +140,56 @@ describe("Dynamic Smart Fix Generator & Report Exporter", () => {
         authorized: true,
         authorizationError: null,
         redirectsHttpToHttps: true,
+        httpToHttpsStatus: "pass",
+        rawEvidence: "TLSv1.3 / TLS_AES_256_GCM_SHA384",
+        explanation: "Valid TLSv1.3",
+        explanationId: "TLSv1.3 valid",
+        fix: "No change required.",
+        fixId: "Tidak perlu perubahan.",
+        referenceUrl:
+          "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+        referenceLabel: "OWASP: TLS Cheat Sheet",
         error: null,
       },
       dns: {
         domain: "example.com",
-        caa: { status: "present", records: ['0 issue "digicert.com"'], detail: "CAA present", detailId: "CAA ada" },
-        spf: { status: "present", records: ["v=spf1 -all"], detail: "SPF present", detailId: "SPF ada" },
-        dmarc: { status: "present", records: ["v=DMARC1; p=reject"], detail: "DMARC present", detailId: "DMARC ada" },
+        caa: {
+          status: "unchecked",
+          severity: "info",
+          records: [],
+          rawEvidence: "example.com CAA -> <timeout>",
+          detail: "CAA timed out",
+          detailId: "CAA timeout",
+          fix: "Check DNS",
+          fixId: "Cek DNS",
+          referenceUrl:
+            "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+          referenceLabel: "OWASP: TLS Cheat Sheet",
+        },
+        spf: {
+          status: "present",
+          severity: "info",
+          records: ["v=spf1 -all"],
+          rawEvidence: "example.com TXT -> v=spf1 -all",
+          detail: "SPF present",
+          detailId: "SPF ada",
+          fix: "No change required.",
+          fixId: "Tidak perlu perubahan.",
+          referenceUrl: "https://developer.mozilla.org/en-US/docs/Web/Security",
+          referenceLabel: "MDN: Web Security",
+        },
+        dmarc: {
+          status: "present",
+          severity: "info",
+          records: ["v=DMARC1; p=reject"],
+          rawEvidence: "_dmarc.example.com TXT -> v=DMARC1; p=reject",
+          detail: "DMARC present",
+          detailId: "DMARC ada",
+          fix: "No change required.",
+          fixId: "Tidak perlu perubahan.",
+          referenceUrl: "https://developer.mozilla.org/en-US/docs/Web/Security",
+          referenceLabel: "MDN: Web Security",
+        },
       },
       fixes,
       missingOrWeakCount: evaluation.missingOrWeakCount,
@@ -123,11 +197,18 @@ describe("Dynamic Smart Fix Generator & Report Exporter", () => {
 
     const md = generateMarkdownReport(mockReport);
     expect(md).toContain("# ShieldPeek Security Audit Report — `example.com`");
-    expect(md).toContain("TLSv1.3");
-    expect(md).toContain("## 6. Recommended Remediation");
+    expect(md).toContain("**Incomplete**");
+    expect(md).toContain("**Provisional**");
+    expect(md).toContain("up to 10 points could still be deducted");
+    expect(md).toContain("## Unchecked Items (Could Not Check)");
+    expect(md).toContain("Content-Security-Policy-Report-Only");
 
-    const json = JSON.parse(generateJsonReport(mockReport)) as { generator: string; report: ScanReport };
+    const json = JSON.parse(generateJsonReport(mockReport)) as {
+      generator: string;
+      report: ScanReport;
+    };
     expect(json.generator).toBe("ShieldPeek/1.0");
-    expect(json.report.hostname).toBe("example.com");
+    expect(json.report.completeness).toBe("incomplete");
+    expect(json.report.grade).toBeNull();
   });
 });
