@@ -1,0 +1,675 @@
+import type { CoreHeaderKey } from "@/lib/audit/types";
+
+export type Locale = "en" | "id";
+
+export interface HeaderTranslation {
+  title: string;
+  attackVector: string;
+  whyItMatters: string;
+  recommendationNote: string;
+}
+
+export interface TranslationDictionary {
+  meta: {
+    tagline: string;
+    statelessBadge: string;
+  };
+  nav: {
+    singleScan: string;
+    compareMode: string;
+    themeLight: string;
+    themeDark: string;
+    githubReady: string;
+  };
+  hero: {
+    eyebrow: string;
+    titleStart: string;
+    titleHighlight: string;
+    subtitle: string;
+    primaryPlaceholder: string;
+    comparePlaceholder: string;
+    scanButton: string;
+    scanningButton: string;
+    compareButton: string;
+    enableCompare: string;
+    disableCompare: string;
+    quickExamples: string;
+  };
+  features: {
+    headersTitle: string;
+    headersDesc: string;
+    tlsTitle: string;
+    tlsDesc: string;
+    dnsTitle: string;
+    dnsDesc: string;
+    fixesTitle: string;
+    fixesDesc: string;
+  };
+  summary: {
+    executiveSummary: string;
+    securityScore: string;
+    outOf100: string;
+    responseTime: string;
+    finalUrl: string;
+    tlsProtocol: string;
+    certExpiry: string;
+    daysLeft: string;
+    expired: string;
+    notApplicable: string;
+    copyShareLink: string;
+    copiedLink: string;
+    exportMd: string;
+    exportJson: string;
+    redirectsFollowed: string;
+    directConnection: string;
+    passedHeaders: string;
+    issuesFound: string;
+    allClear: string;
+  };
+  tabs: {
+    headersCookies: string;
+    tlsDns: string;
+    smartFixes: string;
+    rawHeaders: string;
+  };
+  status: {
+    pass: string;
+    warn: string;
+    fail: string;
+    present: string;
+    missing: string;
+    error: string;
+  };
+  headersSection: {
+    coreHeadersTitle: string;
+    coreHeadersSubtitle: string;
+    currentValue: string;
+    notSet: string;
+    recommendedValue: string;
+    prevents: string;
+    whyItMatters: string;
+    points: string;
+    leakageTitle: string;
+    leakageSubtitle: string;
+    noLeaksDetected: string;
+    cookiesTitle: string;
+    cookiesSubtitle: string;
+    noCookiesDetected: string;
+    cookieFlags: string;
+  };
+  tlsSection: {
+    certInspectorTitle: string;
+    certInspectorSubtitle: string;
+    tlsUnavailable: string;
+    protocol: string;
+    cipherSuite: string;
+    issuer: string;
+    subject: string;
+    validFrom: string;
+    validTo: string;
+    validityTimeline: string;
+    sanCount: string;
+    httpToHttps: string;
+    enforced: string;
+    notEnforced: string;
+    trustedCert: string;
+    untrustedCert: string;
+    dnsTitle: string;
+    dnsSubtitle: string;
+    caaDesc: string;
+    spfDesc: string;
+    dmarcDesc: string;
+    noRecordsFound: string;
+  };
+  fixesSection: {
+    title: string;
+    subtitle: string;
+    allHeadersPassingTitle: string;
+    allHeadersPassingDesc: string;
+    copyCode: string;
+    copiedCode: string;
+    targetingHeaders: string;
+    configFileLabel: string;
+  };
+  rawSection: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    headerColumn: string;
+    valueColumn: string;
+    sortAsc: string;
+    sortDesc: string;
+    noMatch: string;
+    copyRaw: string;
+  };
+  compare: {
+    title: string;
+    subtitle: string;
+    winner: string;
+    tied: string;
+    metricColumn: string;
+    overallGrade: string;
+    numericScore: string;
+    responseLatency: string;
+    tlsVersion: string;
+    certDaysLeft: string;
+    httpsRedirect: string;
+    infoLeaks: string;
+    insecureCookies: string;
+    dnsCaa: string;
+    dnsSpf: string;
+    dnsDmarc: string;
+    inspectTargetA: string;
+    inspectTargetB: string;
+    leaksCount: string;
+    clean: string;
+  };
+  errors: {
+    scanFailed: string;
+    tryAgain: string;
+  };
+  footer: {
+    builtWith: string;
+    privacyNote: string;
+  };
+  headerDetails: Record<CoreHeaderKey, HeaderTranslation>;
+}
+
+export const translations: Record<Locale, TranslationDictionary> = {
+  en: {
+    meta: {
+      tagline: "Web Security Header, SSL/TLS & DNS Auditor",
+      statelessBadge: "Stateless · Zero-DB",
+    },
+    nav: {
+      singleScan: "Single Audit",
+      compareMode: "Compare Domains",
+      themeLight: "Light",
+      themeDark: "Dark",
+      githubReady: "Node.js Runtime",
+    },
+    hero: {
+      eyebrow: "Real-Time Application Security Posture Audit",
+      titleStart: "Inspect HTTP Headers, TLS & DNS",
+      titleHighlight: "in Seconds.",
+      subtitle:
+        "Deterministic 0–100 security grading, certificate & cipher inspection, SPF/DMARC/CAA verification, and tailored remediation configs for 8 production stacks.",
+      primaryPlaceholder: "Enter domain or URL (e.g. github.com)",
+      comparePlaceholder: "Second domain to compare (e.g. vercel.com)",
+      scanButton: "Audit Target",
+      scanningButton: "Auditing...",
+      compareButton: "Compare Both",
+      enableCompare: "Compare Mode",
+      disableCompare: "Single Mode",
+      quickExamples: "Quick test:",
+    },
+    features: {
+      headersTitle: "8 Core Security Headers + Cookies",
+      headersDesc:
+        "Deep directive parsing for CSP, HSTS, Framing, MIME sniffing, Cross-Origin isolation, Set-Cookie flags, and banner version leaks.",
+      tlsTitle: "Live Node.js TLS Handshake",
+      tlsDesc:
+        "Inspects negotiated TLSv1.3/1.2 protocol, AEAD cipher suite, X.509 issuer chain, SAN count, expiry countdown, and HTTP→HTTPS enforcement.",
+      dnsTitle: "DNS Trust & Anti-Spoofing",
+      dnsDesc:
+        "Queries authoritative CAA certificate policies, SPF sender policies, and _dmarc records to detect domain spoofing exposure.",
+      fixesTitle: "Dynamic 8-Stack Smart Fixes",
+      fixesDesc:
+        "Generates drop-in remediation snippets exclusively for missing or weak headers across Nginx, Apache, Next.js, Vercel, Laravel, Express, Cloudflare & Caddy.",
+    },
+    summary: {
+      executiveSummary: "Executive Audit Summary",
+      securityScore: "Security Score",
+      outOf100: "/ 100",
+      responseTime: "Latency",
+      finalUrl: "Final Endpoint",
+      tlsProtocol: "TLS / Cipher",
+      certExpiry: "Certificate Validity",
+      daysLeft: "days left",
+      expired: "Expired",
+      notApplicable: "N/A",
+      copyShareLink: "Copy Share Link",
+      copiedLink: "Link Copied",
+      exportMd: "Export .md",
+      exportJson: "Export .json",
+      redirectsFollowed: "redirect hop(s)",
+      directConnection: "Direct 0-hop",
+      passedHeaders: "headers passed",
+      issuesFound: "header issue(s) to harden",
+      allClear: "All 8 core headers hardened",
+    },
+    tabs: {
+      headersCookies: "Security Headers & Cookies",
+      tlsDns: "SSL/TLS & DNS",
+      smartFixes: "Smart Fixes",
+      rawHeaders: "Raw Headers",
+    },
+    status: {
+      pass: "PASS",
+      warn: "WARN",
+      fail: "FAIL",
+      present: "CONFIGURED",
+      missing: "MISSING",
+      error: "LOOKUP TIMEOUT",
+    },
+    headersSection: {
+      coreHeadersTitle: "HTTP Security Headers (8 Core Controls)",
+      coreHeadersSubtitle:
+        "Click any row to inspect the current directive value, attack vector prevented, and hardening recommendation.",
+      currentValue: "Current Header Value",
+      notSet: "Not sent by server",
+      recommendedValue: "Recommended Policy",
+      prevents: "Mitigates",
+      whyItMatters: "Security Impact",
+      points: "pts",
+      leakageTitle: "Server Fingerprint & Info Leakage",
+      leakageSubtitle:
+        "Checks Server, X-Powered-By, and X-AspNet-Version headers for exposed software version numbers.",
+      noLeaksDetected:
+        "Zero version-leaking headers detected. Server technology stack is cleanly obfuscated.",
+      cookiesTitle: "Cookie Security Audit (Set-Cookie)",
+      cookiesSubtitle:
+        "Audits Secure, HttpOnly, SameSite, and prefix attributes on every cookie returned during the HTTP handshake.",
+      noCookiesDetected:
+        "No Set-Cookie headers returned on initial response (stateless endpoint).",
+      cookieFlags: "Attributes",
+    },
+    tlsSection: {
+      certInspectorTitle: "SSL / TLS Certificate & Transport Inspector",
+      certInspectorSubtitle:
+        "Verified directly via Node.js TLS socket handshake against port 443.",
+      tlsUnavailable: "TLS certificate data is unavailable for this endpoint.",
+      protocol: "Negotiated Protocol",
+      cipherSuite: "Cipher Suite",
+      issuer: "Certificate Authority (Issuer)",
+      subject: "Subject Common Name",
+      validFrom: "Issued On",
+      validTo: "Expires On",
+      validityTimeline: "Certificate Lifespan Remaining",
+      sanCount: "Subject Alt Names (SANs)",
+      httpToHttps: "HTTP → HTTPS Upgrade",
+      enforced: "Enforced (Redirects to HTTPS)",
+      notEnforced: "Not Enforced",
+      trustedCert: "Trusted CA Chain",
+      untrustedCert: "Untrusted / Self-Signed",
+      dnsTitle: "DNS Security & Domain Anti-Spoofing",
+      dnsSubtitle:
+        "Authoritative DNS lookups for certificate issuance restriction (CAA) and email domain spoofing protection (SPF & DMARC).",
+      caaDesc:
+        "Restricts which Certificate Authorities are permitted to issue TLS certificates for this domain.",
+      spfDesc:
+        "Specifies authorized mail servers via TXT (v=spf1) to prevent forged sender addresses.",
+      dmarcDesc:
+        "Defines enforcement policy at _dmarc.<domain> (v=DMARC1) for unauthorized email spoofing.",
+      noRecordsFound: "No matching DNS records published.",
+    },
+    fixesSection: {
+      title: "Dynamic Smart Fix Generator",
+      subtitle:
+        "Generated strictly for the missing or weak headers detected in this scan — passing headers are automatically omitted.",
+      allHeadersPassingTitle: "Zero Header Remediation Needed!",
+      allHeadersPassingDesc:
+        "All 8 core HTTP security headers passed inspection on this target. No configuration patch is required.",
+      copyCode: "Copy Config",
+      copiedCode: "Copied!",
+      targetingHeaders: "Hardening headers:",
+      configFileLabel: "Target file:",
+    },
+    rawSection: {
+      title: "Raw HTTP Response Headers",
+      subtitle:
+        "Unmodified response headers captured from the final destination hop.",
+      searchPlaceholder: "Filter headers by name or value...",
+      headerColumn: "Header Name",
+      valueColumn: "Header Value",
+      sortAsc: "Sort A → Z",
+      sortDesc: "Sort Z → A",
+      noMatch: "No raw headers match your filter.",
+      copyRaw: "Copy All Raw",
+    },
+    compare: {
+      title: "Side-by-Side Security Comparison",
+      subtitle:
+        "Head-to-head comparison across HTTP headers, TLS posture, server leakage, cookies, and DNS security records.",
+      winner: "Stronger Posture",
+      tied: "Tied Score",
+      metricColumn: "Security Control",
+      overallGrade: "Letter Grade",
+      numericScore: "Audit Score",
+      responseLatency: "Response Time",
+      tlsVersion: "TLS Protocol",
+      certDaysLeft: "Cert Validity Remaining",
+      httpsRedirect: "HTTP → HTTPS Redirect",
+      infoLeaks: "Version-Leaking Headers",
+      insecureCookies: "Weak Cookies",
+      dnsCaa: "DNS CAA Record",
+      dnsSpf: "DNS SPF Record",
+      dnsDmarc: "DNS DMARC Record",
+      inspectTargetA: "Deep Dive: Primary Target",
+      inspectTargetB: "Deep Dive: Comparison Target",
+      leaksCount: "flagged",
+      clean: "0 issues",
+    },
+    errors: {
+      scanFailed: "Security Audit Blocked or Failed",
+      tryAgain: "Check the domain and try again",
+    },
+    footer: {
+      builtWith: "ShieldPeek · Stateless AppSec Auditor (Next.js Node Runtime + Anti-SSRF)",
+      privacyNote: "Zero database · Zero tracking · Live ephemeral checks only",
+    },
+    headerDetails: {
+      "strict-transport-security": {
+        title: "Strict-Transport-Security (HSTS)",
+        attackVector: "SSL Stripping & Man-in-the-Middle (MITM) Downgrade",
+        whyItMatters:
+          "Forces browsers to connect exclusively over HTTPS for the entire max-age duration, preventing attackers on public Wi-Fi from intercepting initial plaintext HTTP requests.",
+        recommendationNote:
+          "Use max-age of at least 1–2 years (63072000s) with includeSubDomains and preload.",
+      },
+      "content-security-policy": {
+        title: "Content-Security-Policy (CSP)",
+        attackVector: "Cross-Site Scripting (XSS) & Malicious Script Injection",
+        whyItMatters:
+          "Restricts which origins can execute scripts, load styles, or embed frames, neutralizing reflected/stored XSS and supply-chain Magecart skimmers.",
+        recommendationNote:
+          "Avoid 'unsafe-inline' and 'unsafe-eval' in script-src; use nonces, hashes, or strict 'self' allowlists.",
+      },
+      "x-frame-options": {
+        title: "X-Frame-Options",
+        attackVector: "Clickjacking / UI Redressing",
+        whyItMatters:
+          "Prevents malicious third-party sites from embedding your application inside an invisible iframe to trick users into clicking unintended actions.",
+        recommendationNote:
+          "Set to DENY (or SAMEORIGIN if same-origin framing is required), ideally paired with CSP frame-ancestors.",
+      },
+      "x-content-type-options": {
+        title: "X-Content-Type-Options",
+        attackVector: "MIME-Type Confusion & Drive-By Script Execution",
+        whyItMatters:
+          "Stops browsers from MIME-sniffing user-uploaded text or image files into executable HTML or JavaScript.",
+        recommendationNote: "Must be set strictly to nosniff.",
+      },
+      "referrer-policy": {
+        title: "Referrer-Policy",
+        attackVector: "Sensitive URL Path & Session Token Leakage via Referer",
+        whyItMatters:
+          "Controls how much of the current URL (such as reset tokens or private resource IDs) is leaked in the Referer header when navigating to external domains.",
+        recommendationNote:
+          "Use strict-origin-when-cross-origin or no-referrer to strip paths on cross-origin requests.",
+      },
+      "permissions-policy": {
+        title: "Permissions-Policy",
+        attackVector: "Unauthorized Browser Sensor & Hardware API Abuse",
+        whyItMatters:
+          "Explicitly disables powerful browser features (camera, microphone, geolocation, payment, USB) so injected third-party scripts or iframes cannot access them.",
+        recommendationNote:
+          "Disable unused sensitive APIs explicitly, e.g. camera=(), microphone=(), geolocation=().",
+      },
+      "cross-origin-opener-policy": {
+        title: "Cross-Origin-Opener-Policy (COOP)",
+        attackVector: "Cross-Origin Window Hijacking (Tabnabbing) & Spectre Side-Channels",
+        whyItMatters:
+          "Isolates your browsing context group from cross-origin popups/windows so untrusted pages cannot access window.opener or share OS process memory.",
+        recommendationNote:
+          "Set to same-origin (or same-origin-allow-popups if OAuth popups require window references).",
+      },
+      "cross-origin-resource-policy": {
+        title: "Cross-Origin-Resource-Policy (CORP)",
+        attackVector: "Cross-Site Script Inclusion (XSSI) & Speculative Side-Channel Leaks",
+        whyItMatters:
+          "Instructs the browser to block cross-origin pages from loading your authenticated responses via <script> or <img> tags.",
+        recommendationNote:
+          "Set to same-origin or same-site for web apps (use cross-origin only on public CDN assets).",
+      },
+    },
+  },
+  id: {
+    meta: {
+      tagline: "Auditor Header Keamanan Web, SSL/TLS & DNS",
+      statelessBadge: "Tanpa Database · Stateless",
+    },
+    nav: {
+      singleScan: "Audit Tunggal",
+      compareMode: "Bandingkan Domain",
+      themeLight: "Terang",
+      themeDark: "Gelap",
+      githubReady: "Runtime Node.js",
+    },
+    hero: {
+      eyebrow: "Audit Postur Keamanan Aplikasi Web Real-Time",
+      titleStart: "Periksa Header HTTP, TLS & DNS",
+      titleHighlight: "dalam Hitungan Detik.",
+      subtitle:
+        "Penilaian keamanan deterministik 0–100, inspeksi sertifikat & cipher TLS, verifikasi SPF/DMARC/CAA, serta generator konfigurasi perbaikan otomatis untuk 8 stack produksi.",
+      primaryPlaceholder: "Masukkan domain atau URL (mis. github.com)",
+      comparePlaceholder: "Domain kedua untuk dibandingkan (mis. vercel.com)",
+      scanButton: "Audit Sekarang",
+      scanningButton: "Memindai...",
+      compareButton: "Bandingkan",
+      enableCompare: "Mode Banding",
+      disableCompare: "Mode Tunggal",
+      quickExamples: "Contoh cepat:",
+    },
+    features: {
+      headersTitle: "8 Header Keamanan Inti + Cookie",
+      headersDesc:
+        "Analisis mendalam direktif CSP, HSTS, anti-Clickjacking, MIME sniffing, isolasi Cross-Origin, atribut Set-Cookie, dan kebocoran versi server.",
+      tlsTitle: "Inspeksi Handshake TLS Node.js",
+      tlsDesc:
+        "Memeriksa protokol TLSv1.3/1.2, cipher suite, rantai penerbit X.509, jumlah SAN, sisa hari masa berlaku sertifikat, dan redirect HTTP→HTTPS.",
+      dnsTitle: "Keamanan DNS & Anti-Spoofing",
+      dnsDesc:
+        "Memeriksa record otoritatif CAA, kebijakan pengirim SPF, dan _dmarc untuk mendeteksi celah pemalsuan domain.",
+      fixesTitle: "Perbaikan Cerdas 8 Stack",
+      fixesDesc:
+        "Menghasilkan kode konfigurasi siap-tempel khusus untuk header yang hilang atau lemah pada Nginx, Apache, Next.js, Vercel, Laravel, Express, Cloudflare & Caddy.",
+    },
+    summary: {
+      executiveSummary: "Ringkasan Eksekutif Audit",
+      securityScore: "Skor Keamanan",
+      outOf100: "/ 100",
+      responseTime: "Waktu Respons",
+      finalUrl: "URL Akhir",
+      tlsProtocol: "TLS / Cipher",
+      certExpiry: "Masa Berlaku Sertifikat",
+      daysLeft: "hari tersisa",
+      expired: "Kedaluwarsa",
+      notApplicable: "N/A",
+      copyShareLink: "Salin Tautan",
+      copiedLink: "Tersalin",
+      exportMd: "Ekspor .md",
+      exportJson: "Ekspor .json",
+      redirectsFollowed: "lompatan redirect",
+      directConnection: "Langsung (0 redirect)",
+      passedHeaders: "header lulus",
+      issuesFound: "header perlu diperkuat",
+      allClear: "Seluruh 8 header inti aman",
+    },
+    tabs: {
+      headersCookies: "Header Keamanan & Cookie",
+      tlsDns: "SSL/TLS & DNS",
+      smartFixes: "Perbaikan Cerdas",
+      rawHeaders: "Header Mentah",
+    },
+    status: {
+      pass: "AMAN",
+      warn: "PERINGATAN",
+      fail: "GAGAL",
+      present: "TERKONFIGURASI",
+      missing: "TIDAK ADA",
+      error: "TIMEOUT DNS",
+    },
+    headersSection: {
+      coreHeadersTitle: "Header Keamanan HTTP (8 Kontrol Utama)",
+      coreHeadersSubtitle:
+        "Klik baris mana pun untuk melihat nilai header saat ini, vektor serangan yang dicegah, dan rekomendasi penguatan.",
+      currentValue: "Nilai Header Saat Ini",
+      notSet: "Tidak dikirim oleh server",
+      recommendedValue: "Rekomendasi Konfigurasi",
+      prevents: "Mencegah Serangan",
+      whyItMatters: "Dampak Keamanan",
+      points: "poin",
+      leakageTitle: "Kebocoran Informasi & Versi Server",
+      leakageSubtitle:
+        "Memeriksa header Server, X-Powered-By, dan X-AspNet-Version terhadap eksposur nomor versi perangkat lunak.",
+      noLeaksDetected:
+        "Tidak ditemukan kebocoran versi server. Identitas teknologi backend terlindungi dengan baik.",
+      cookiesTitle: "Audit Keamanan Cookie (Set-Cookie)",
+      cookiesSubtitle:
+        "Memeriksa atribut Secure, HttpOnly, SameSite, dan prefix pada setiap cookie yang dikirim server.",
+      noCookiesDetected:
+        "Tidak ada header Set-Cookie pada respons awal (endpoint stateless).",
+      cookieFlags: "Atribut",
+    },
+    tlsSection: {
+      certInspectorTitle: "Inspektor Sertifikat SSL / TLS & Transport",
+      certInspectorSubtitle:
+        "Diverifikasi langsung melalui koneksi socket TLS Node.js pada port 443.",
+      tlsUnavailable: "Data sertifikat TLS tidak tersedia untuk endpoint ini.",
+      protocol: "Protokol Negosiasi",
+      cipherSuite: "Cipher Suite",
+      issuer: "Otoritas Sertifikat (Issuer)",
+      subject: "Subjek (Common Name)",
+      validFrom: "Diterbitkan Pada",
+      validTo: "Berakhir Pada",
+      validityTimeline: "Sisa Masa Berlaku Sertifikat",
+      sanCount: "Jumlah Domain Alternatif (SAN)",
+      httpToHttps: "Pengalihan HTTP → HTTPS",
+      enforced: "Aktif (Otomatis ke HTTPS)",
+      notEnforced: "Tidak Dialihkan",
+      trustedCert: "Rantai CA Terpercaya",
+      untrustedCert: "Tidak Terpercaya / Self-Signed",
+      dnsTitle: "Keamanan DNS & Anti-Spoofing Domain",
+      dnsSubtitle:
+        "Pemeriksaan DNS otoritatif untuk pembatasan penerbitan sertifikat (CAA) dan perlindungan pemalsuan email domain (SPF & DMARC).",
+      caaDesc:
+        "Membatasi Otoritas Sertifikat (CA) mana saja yang diizinkan menerbitkan sertifikat TLS untuk domain ini.",
+      spfDesc:
+        "Menentukan server email resmi melalui TXT (v=spf1) untuk mencegah pemalsuan pengirim.",
+      dmarcDesc:
+        "Menetapkan kebijakan penegakan pada _dmarc.<domain> (v=DMARC1) terhadap spoofing email.",
+      noRecordsFound: "Tidak ada record DNS yang dipublikasikan.",
+    },
+    fixesSection: {
+      title: "Generator Perbaikan Cerdas (Smart Fixes)",
+      subtitle:
+        "Dibuat secara dinamis khusus untuk header yang hilang atau lemah pada hasil audit ini — header yang sudah aman tidak disertakan.",
+      allHeadersPassingTitle: "Tidak Perlu Perbaikan Header!",
+      allHeadersPassingDesc:
+        "Seluruh 8 header keamanan HTTP utama telah lulus audit pada target ini. Konfigurasi Anda sudah optimal.",
+      copyCode: "Salin Kode",
+      copiedCode: "Tersalin!",
+      targetingHeaders: "Memperbaiki header:",
+      configFileLabel: "File konfigurasi:",
+    },
+    rawSection: {
+      title: "Header Respons HTTP Mentah",
+      subtitle:
+        "Seluruh header HTTP asli yang diterima dari endpoint tujuan akhir.",
+      searchPlaceholder: "Cari nama atau nilai header...",
+      headerColumn: "Nama Header",
+      valueColumn: "Nilai Header",
+      sortAsc: "Urutkan A → Z",
+      sortDesc: "Urutkan Z → A",
+      noMatch: "Tidak ada header yang cocok dengan pencarian Anda.",
+      copyRaw: "Salin Semua",
+    },
+    compare: {
+      title: "Perbandingan Keamanan Side-by-Side",
+      subtitle:
+        "Perbandingan langsung mencakup header HTTP, postur TLS, kebocoran server, keamanan cookie, dan record DNS.",
+      winner: "Postur Lebih Kuat",
+      tied: "Skor Imbang",
+      metricColumn: "Kontrol Keamanan",
+      overallGrade: "Predikat Nilai",
+      numericScore: "Skor Audit",
+      responseLatency: "Waktu Respons",
+      tlsVersion: "Protokol TLS",
+      certDaysLeft: "Sisa Masa Sertifikat",
+      httpsRedirect: "Redirect HTTP → HTTPS",
+      infoLeaks: "Header Bocor Versi",
+      insecureCookies: "Cookie Lemah",
+      dnsCaa: "Record DNS CAA",
+      dnsSpf: "Record DNS SPF",
+      dnsDmarc: "Record DNS DMARC",
+      inspectTargetA: "Detail Lengkap: Target Utama",
+      inspectTargetB: "Detail Lengkap: Target Pembanding",
+      leaksCount: "temuan",
+      clean: "0 masalah",
+    },
+    errors: {
+      scanFailed: "Audit Keamanan Diblokir atau Gagal",
+      tryAgain: "Periksa kembali nama domain dan coba lagi",
+    },
+    footer: {
+      builtWith: "ShieldPeek · Auditor Keamanan Web Stateless (Next.js Node Runtime + Anti-SSRF)",
+      privacyNote: "Tanpa database · Tanpa pelacakan · Pemindaian langsung real-time",
+    },
+    headerDetails: {
+      "strict-transport-security": {
+        title: "Strict-Transport-Security (HSTS)",
+        attackVector: "SSL Stripping & Serangan Man-in-the-Middle (MITM)",
+        whyItMatters:
+          "Memaksa browser hanya terhubung melalui HTTPS sepanjang durasi max-age sehingga penyerang di jaringan publik tidak dapat menyadap koneksi HTTP awal.",
+        recommendationNote:
+          "Gunakan max-age minimal 1–2 tahun (63072000 detik) disertai includeSubDomains dan preload.",
+      },
+      "content-security-policy": {
+        title: "Content-Security-Policy (CSP)",
+        attackVector: "Cross-Site Scripting (XSS) & Injeksi Skrip Berbahaya",
+        whyItMatters:
+          "Membatasi sumber skrip, stylesheet, dan frame yang boleh dijalankan browser untuk menetralisir XSS dan pencurian data pihak ketiga.",
+        recommendationNote:
+          "Hindari 'unsafe-inline' dan 'unsafe-eval' pada script-src; gunakan nonce, hash, atau daftar putih ketat.",
+      },
+      "x-frame-options": {
+        title: "X-Frame-Options",
+        attackVector: "Clickjacking / Manipulasi Antarmuka Iframe",
+        whyItMatters:
+          "Mencegah situs berbahaya menyematkan halaman Anda ke dalam iframe transparan untuk mengecoh pengguna mengklik tombol tersembunyi.",
+        recommendationNote:
+          "Atur ke DENY (atau SAMEORIGIN jika butuh iframe internal), dikombinasikan dengan CSP frame-ancestors.",
+      },
+      "x-content-type-options": {
+        title: "X-Content-Type-Options",
+        attackVector: "MIME-Type Sniffing & Eksekusi File Unggahan",
+        whyItMatters:
+          "Mencegah browser menebak ulang tipe MIME file teks atau gambar menjadi HTML/JavaScript yang dapat dieksekusi.",
+        recommendationNote: "Wajib diatur secara eksplisit ke nosniff.",
+      },
+      "referrer-policy": {
+        title: "Referrer-Policy",
+        attackVector: "Kebocoran Path URL & Token Sesi melalui Header Referer",
+        whyItMatters:
+          "Mengontrol seberapa banyak informasi URL (seperti token reset atau ID privat) yang ikut terkirim ke situs eksternal saat pengguna berpindah tautan.",
+        recommendationNote:
+          "Gunakan strict-origin-when-cross-origin atau no-referrer agar path sensitif tidak bocor lintas domain.",
+      },
+      "permissions-policy": {
+        title: "Permissions-Policy",
+        attackVector: "Penyalahgunaan Sensor Browser & API Perangkat Keras",
+        whyItMatters:
+          "Menonaktifkan akses kamera, mikrofon, geolokasi, dan pembayaran agar skrip pihak ketiga atau iframe tidak dapat menyalahgunakannya.",
+        recommendationNote:
+          "Matikan fitur sensitif yang tidak dipakai, misalnya camera=(), microphone=(), geolocation=().",
+      },
+      "cross-origin-opener-policy": {
+        title: "Cross-Origin-Opener-Policy (COOP)",
+        attackVector: "Pembajakan Jendela Lintas-Origin (Tabnabbing) & Side-Channel Spectre",
+        whyItMatters:
+          "Mengisolasi konteks jendela tab Anda dari popup eksternal agar halaman asing tidak dapat memanipulasi window.opener atau berbagi memori proses.",
+        recommendationNote:
+          "Gunakan same-origin (atau same-origin-allow-popups bila membutuhkan popup login OAuth).",
+      },
+      "cross-origin-resource-policy": {
+        title: "Cross-Origin-Resource-Policy (CORP)",
+        attackVector: "Cross-Site Script Inclusion (XSSI) & Kebocoran Sumber Daya Lintas-Situs",
+        whyItMatters:
+          "Memerintahkan browser memblokir situs eksternal yang mencoba memuat respons terautentikasi Anda lewat tag <script> atau <img>.",
+        recommendationNote:
+          "Gunakan same-origin atau same-site untuk aplikasi web (gunakan cross-origin hanya pada CDN aset publik).",
+      },
+    },
+  },
+};
