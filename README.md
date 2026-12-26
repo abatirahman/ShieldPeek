@@ -7,14 +7,12 @@
 <p align="center">
   <a href="https://shieldpeek.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-shieldpeek.vercel.app-4F2BD9?style=flat-square" alt="Live Demo" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16.5-1B1B3A?style=flat-square&logo=next.js&logoColor=white" alt="Next.js" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/Vitest-59_Passing-15803D?style=flat-square&logo=vitest&logoColor=white" alt="Vitest" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-FFC93C?style=flat-square" alt="License: MIT" /></a>
 </p>
 
-<br />
-
-<img width="2688" height="1512" alt="shieldpeek" src="https://github.com/user-attachments/assets/b5b7694a-9cae-4531-b597-f98edc685f11" />
+<img width="2688" height="1512" alt="shieldpeek" src="https://github.com/user-attachments/assets/b0ea7c55-cd0a-4332-95fc-e69013f6f1f1" />
 
 
 [Try Live App](https://shieldpeek.vercel.app) · [Scoring Methodology](https://shieldpeek.vercel.app/methodology) · [Privacy](https://shieldpeek.vercel.app/privacy) · [Report an Issue](https://github.com/abatirahman/ShieldPeek/issues)
@@ -25,7 +23,7 @@
 
 ## Overview
 
-**ShieldPeek** is a fast web security auditing tool built using Next.js 16. Enter any public domain or compare two domains side-by-side do instantly check HTTP security headers, cookie flags, TLS/SSL handshakes, and DNS anti-spoofing records. You can then generate remediation configurations ready for copy-pasting, tailored to your specific tech stack all without affecting your production environment.
+**ShieldPeek** is a fast web security posture auditing tool built using Next.js 16. Enter any public domain or compare two domains side by side to instantly examine HTTP security headers, cookie flags, TLS/SSL handshakes, and DNS anti spoofing records. You can then generate ready to copy-and-paste remediation configurations, complete with secure, standardized settings to apply to your infrastructure.
 
 ---
 
@@ -65,7 +63,7 @@ ShieldPeek is designed to minimize data retention:
 
 ## Tech Stack
 
-- **Framework:** Next.js 16.5 (App Router, Turbopack, `proxy.ts`) + React 19 + TypeScript
+- **Framework:** Next.js 16.5 (App Router, Turbopack, `proxy.ts`) + React 19 + TypeScript 6
 - **Styling & Motion:** Tailwind CSS v4, `motion/react` (with `reducedMotion="user"`), self-hosted Plus Jakarta Sans & IBM Plex Mono
 - **Rate Limiting:** Upstash Redis (REST API) with fail-closed production guard
 - **Testing:** Vitest (`59` unit tests across scoring, SSRF, smart fixes, TLD helpers, SSE client, and rate-limit hashing)
@@ -75,7 +73,7 @@ ShieldPeek is designed to minimize data retention:
 ## Local Development
 
 ### Prerequisites
-- Node.js `20+`
+- Node.js `22.12+`
 - npm `10+`
 
 ### Setup
