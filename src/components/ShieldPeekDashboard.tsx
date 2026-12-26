@@ -8,6 +8,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -805,8 +806,30 @@ export function ShieldPeekDashboard({
           }}
         >
           <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div>{t.footer.builtWith}</div>
-            <div>{t.footer.privacyNote}</div>
+            <div>{t.footer.builtWith} · {t.footer.privacyNote}</div>
+            <nav aria-label="Footer links" className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/methodology"
+                className="inline-flex min-h-11 items-center font-semibold hover:underline"
+                style={{ color: "var(--primary)" }}
+              >
+                {t.footer.methodologyLink}
+              </Link>
+              <Link
+                href="/privacy"
+                className="inline-flex min-h-11 items-center font-semibold hover:underline"
+                style={{ color: "var(--primary)" }}
+              >
+                {t.footer.privacyLink}
+              </Link>
+              <Link
+                href="/terms"
+                className="inline-flex min-h-11 items-center font-semibold hover:underline"
+                style={{ color: "var(--primary)" }}
+              >
+                {t.footer.termsLink}
+              </Link>
+            </nav>
           </div>
         </footer>
       </div>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { connection } from "next/server";
 import "./globals.css";
 
 const plusJakartaSans = localFont({
@@ -56,17 +57,39 @@ const ibmPlexMono = localFont({
   display: "swap",
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://shieldpeek.vercel.app";
+
 export const metadata: Metadata = {
-  title: "ShieldPeek — Web Security Header, SSL/TLS & DNS Auditor",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "ShieldPeek — Web Security Header, SSL/TLS & DNS Auditor",
+    template: "%s",
+  },
   description:
     "Check HTTP headers, TLS and DNS, then get ready-to-paste server configs to fix them.",
+  openGraph: {
+    title: "ShieldPeek — How secure is your site's setup?",
+    description:
+      "Check HTTP headers, TLS and DNS, then get ready-to-paste server configs to fix them.",
+    type: "website",
+    siteName: "ShieldPeek",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ShieldPeek — Web Security Header, SSL/TLS & DNS Auditor",
+    description:
+      "Check HTTP headers, TLS and DNS, then get ready-to-paste server configs to fix them.",
+  },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await connection();
+
   return (
     <html
       lang="en"

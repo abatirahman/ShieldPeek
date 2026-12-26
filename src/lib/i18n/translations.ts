@@ -251,6 +251,9 @@ export interface TranslationDictionary {
   footer: {
     builtWith: string;
     privacyNote: string;
+    methodologyLink: string;
+    privacyLink: string;
+    termsLink: string;
   };
   headerDetails: Record<CoreHeaderKey, HeaderTranslation>;
 }
@@ -527,6 +530,9 @@ export const translations: Record<Locale, TranslationDictionary> = {
     footer: {
       builtWith: "ShieldPeek · Live Web Security Auditor",
       privacyNote: "No scan history stored · Shared rate limiting active in production",
+      methodologyLink: "Methodology",
+      privacyLink: "Privacy",
+      termsLink: "Terms",
     },
     headerDetails: {
       "strict-transport-security": {
@@ -865,6 +871,9 @@ export const translations: Record<Locale, TranslationDictionary> = {
     footer: {
       builtWith: "ShieldPeek · Auditor Keamanan Web Langsung",
       privacyNote: "Riwayat pindai tidak disimpan · Rate limiting bersama aktif di produksi",
+      methodologyLink: "Metodologi",
+      privacyLink: "Privasi",
+      termsLink: "Ketentuan",
     },
     headerDetails: {
       "strict-transport-security": {
