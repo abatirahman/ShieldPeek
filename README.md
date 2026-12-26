@@ -79,7 +79,7 @@ ShieldPeek is designed to minimize data retention:
 ### Setup
 
 ```bash
-git clone [https://github.com/abatirahman/ShieldPeek.git](https://github.com/abatirahman/ShieldPeek.git)
+git clone https://github.com/abatirahman/ShieldPeek.git
 cd ShieldPeek
 npm install
 ```
@@ -87,7 +87,7 @@ npm install
 Create a `.env.local` file (optional in `next dev`, required for production `next start`):
 
 ```env
-UPSTASH_REDIS_REST_URL="[https://your-instance.upstash.io](https://your-instance.upstash.io)"
+UPSTASH_REDIS_REST_URL="https://your-instance.upstash.io"
 UPSTASH_REDIS_REST_TOKEN="your-upstash-rest-token"
 RATE_LIMIT_SALT="your-random-32-byte-hex-secret"
 NEXT_PUBLIC_SITE_URL="http://localhost:3000"
