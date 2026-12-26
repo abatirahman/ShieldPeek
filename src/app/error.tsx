@@ -3,6 +3,7 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, RotateCcw } from "lucide-react";
+import { useAppLocale } from "@/lib/i18n/use-locale";
 
 export default function ErrorPage({
   error,
@@ -11,6 +12,9 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [locale] = useAppLocale();
+  const isId = locale === "id";
+
   useEffect(() => {
     console.error("[ShieldPeek][Boundary]", error.message);
   }, [error]);
@@ -30,10 +34,12 @@ export default function ErrorPage({
 
         <div className="space-y-1.5">
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-            Something went wrong
+            {isId ? "Terjadi kesalahan" : "Something went wrong"}
           </h1>
           <p className="text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-            An unexpected error interrupted this page. You can retry or return to the scanner.
+            {isId
+              ? "Kesalahan tak terduga menghentikan halaman ini. Anda dapat mencoba lagi atau kembali ke pemindai."
+              : "An unexpected error interrupted this page. You can retry or return to the scanner."}
           </p>
         </div>
 
@@ -44,7 +50,7 @@ export default function ErrorPage({
             className="btn-primary inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-xs sm:text-sm font-bold cursor-pointer"
           >
             <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Try again
+            {isId ? "Coba lagi" : "Try again"}
           </button>
 
           <Link
@@ -52,7 +58,7 @@ export default function ErrorPage({
             className="btn-surface inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-xs sm:text-sm font-bold"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Home
+            {isId ? "Beranda" : "Home"}
           </Link>
         </div>
       </div>

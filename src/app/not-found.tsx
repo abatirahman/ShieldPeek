@@ -1,7 +1,14 @@
+"use client";
+
+import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Shield } from "lucide-react";
+import { useAppLocale } from "@/lib/i18n/use-locale";
 
 export default function NotFound() {
+  const [locale] = useAppLocale();
+  const isId = locale === "id";
+
   return (
     <div
       className="min-h-screen flex flex-col items-center justify-center px-4 py-12"
@@ -17,13 +24,15 @@ export default function NotFound() {
 
         <div className="space-y-1.5">
           <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-            404 · Page Not Found
+            {isId ? "404 · Halaman Tidak Ditemukan" : "404 · Page Not Found"}
           </p>
           <h1 className="text-2xl font-extrabold tracking-tight">
-            We couldn&apos;t find that page.
+            {isId ? "Halaman tidak ditemukan." : "We couldn't find that page."}
           </h1>
           <p className="text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-            The link may be outdated or the route does not exist.
+            {isId
+              ? "Tautan mungkin sudah kedaluwarsa atau rute yang diminta tidak tersedia."
+              : "The link may be outdated or the route does not exist."}
           </p>
         </div>
 
@@ -32,7 +41,7 @@ export default function NotFound() {
           className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Return to ShieldPeek
+          {isId ? "Kembali ke ShieldPeek" : "Return to ShieldPeek"}
         </Link>
       </div>
     </div>

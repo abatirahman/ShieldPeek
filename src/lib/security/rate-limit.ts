@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 export interface RateLimitResult {
   allowed: boolean;
   unavailable?: boolean;
@@ -121,6 +123,28 @@ function getSharedRedisConfig(env: NodeJS.ProcessEnv): { url: string; token: str
 }
 
 /**
+ * Derives a non-reversible 32-hex-char HMAC-SHA256 identifier for the client IP
+ * so raw IP addresses are never persisted in Redis rate-limit keys.
+ */
+export function hashRateLimitClientIp(
+  clientIp: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const normalizedIp = clientIp.trim() || "anonymous";
+  const salt = (
+    env.RATE_LIMIT_SALT ||
+    env.UPSTASH_REDIS_REST_TOKEN ||
+    env.KV_REST_API_TOKEN ||
+    "shieldpeek-dev-rate-limit-salt"
+  ).trim();
+  return crypto
+    .createHmac("sha256", salt)
+    .update(normalizedIp)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/**
  * Production serverless-ready rate limiter:
  * - Uses Upstash Redis / Vercel KV atomic REST pipeline (`INCR` + `PEXPIRE NX` + `PTTL`)
  *   across all serverless instances when `UPSTASH_REDIS_REST_URL` / `KV_REST_API_URL` is set.
@@ -171,7 +195,8 @@ export async function enforceRateLimit(
   }
 
   const bucketId = Math.floor(Date.now() / windowMs);
-  const redisKey = `shieldpeek:rl:${clientIp.trim() || "anonymous"}:${bucketId}`;
+  const hashedIp = hashRateLimitClientIp(clientIp, env);
+  const redisKey = `shieldpeek:rl:${hashedIp}:${bucketId}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_500);

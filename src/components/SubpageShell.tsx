@@ -1,6 +1,9 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Shield } from "lucide-react";
+import { useAppLocale } from "@/lib/i18n/use-locale";
 
 interface SubpageShellProps {
   title: string;
@@ -9,6 +12,8 @@ interface SubpageShellProps {
 }
 
 export function SubpageShell({ title, subtitle, children }: SubpageShellProps) {
+  const [locale, setLocale] = useAppLocale();
+
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--bg)" }}>
       <header
@@ -32,13 +37,46 @@ export function SubpageShell({ title, subtitle, children }: SubpageShellProps) {
             <span className="text-base font-extrabold tracking-tight">ShieldPeek</span>
           </Link>
 
-          <Link
-            href="/"
-            className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Back to Scanner
-          </Link>
+          <div className="flex items-center gap-2">
+            <div
+              className="inline-flex items-center gap-1 rounded-xl border-[1.5px] p-0.5"
+              style={{
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border-strong)",
+              }}
+              role="group"
+              aria-label="Language switcher"
+            >
+              {(["en", "id"] as const).map((lang) => {
+                const active = locale === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLocale(lang)}
+                    className="relative focus-visible:z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs font-bold uppercase transition cursor-pointer"
+                    style={{
+                      backgroundColor: active ? "var(--primary)" : "transparent",
+                      color: active ? "var(--primary-fg)" : "var(--text)",
+                    }}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Link
+              href="/"
+              className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+            >
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {locale === "id" ? "Kembali ke Pemindai" : "Back to Scanner"}
+              </span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -67,16 +105,32 @@ export function SubpageShell({ title, subtitle, children }: SubpageShellProps) {
         }}
       >
         <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div>ShieldPeek · Live Web Security Auditor</div>
+          <div>
+            {locale === "id"
+              ? "ShieldPeek · Auditor Keamanan Web Langsung"
+              : "ShieldPeek · Live Web Security Auditor"}
+          </div>
           <nav aria-label="Legal and methodology links" className="flex flex-wrap items-center gap-4">
-            <Link href="/methodology" className="inline-flex min-h-11 items-center font-semibold hover:underline" style={{ color: "var(--primary)" }}>
-              Methodology
+            <Link
+              href="/methodology"
+              className="inline-flex min-h-11 items-center font-semibold hover:underline"
+              style={{ color: "var(--primary)" }}
+            >
+              {locale === "id" ? "Metodologi" : "Methodology"}
             </Link>
-            <Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold hover:underline" style={{ color: "var(--primary)" }}>
-              Privacy
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-11 items-center font-semibold hover:underline"
+              style={{ color: "var(--primary)" }}
+            >
+              {locale === "id" ? "Privasi" : "Privacy"}
             </Link>
-            <Link href="/terms" className="inline-flex min-h-11 items-center font-semibold hover:underline" style={{ color: "var(--primary)" }}>
-              Terms
+            <Link
+              href="/terms"
+              className="inline-flex min-h-11 items-center font-semibold hover:underline"
+              style={{ color: "var(--primary)" }}
+            >
+              {locale === "id" ? "Ketentuan" : "Terms"}
             </Link>
           </nav>
         </div>
