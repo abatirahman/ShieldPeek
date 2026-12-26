@@ -4,11 +4,13 @@
 
 **Live HTTP Security Header, TLS/SSL & DNS Auditor with Safe-Rollout Remediation**
 
-[[https://img.shields.io/badge/Live_Demo-shieldpeek.vercel.app-4F2BD9?style=flat-square]](https://shieldpeek.vercel.app)
-[[https://img.shields.io/badge/Next.js-16.5-1B1B3A?style=flat-square&logo=next.js&logoColor=white]](https://nextjs.org/)
-[[https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white]](https://www.typescriptlang.org/)
-[[https://img.shields.io/badge/Vitest-59_Passing-15803D?style=flat-square&logo=vitest&logoColor=white]](https://vitest.dev/)
-[[https://img.shields.io/badge/License-MIT-FFC93C?style=flat-square]](LICENSE)
+<p align="center">
+  <a href="https://shieldpeek.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-shieldpeek.vercel.app-4F2BD9?style=flat-square" alt="Live Demo" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16.5-1B1B3A?style=flat-square&logo=next.js&logoColor=white" alt="Next.js" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
+  <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/Vitest-59_Passing-15803D?style=flat-square&logo=vitest&logoColor=white" alt="Vitest" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-FFC93C?style=flat-square" alt="License: MIT" /></a>
+</p>
 
 <br />
 
@@ -23,7 +25,7 @@
 
 ## Overview
 
-**ShieldPeek** is a fast web security auditing tool built using Next.js 16. Enter any public domain—or compare two domains side-by-side—to instantly check HTTP security headers, cookie flags, TLS/SSL handshakes, and DNS anti-spoofing records. You can then generate remediation configurations ready for copy-pasting, tailored to your specific technology stack, all without disrupting your production environment.
+**ShieldPeek** is a fast web security auditing tool built using Next.js 16. Enter any public domain or compare two domains side-by-side do instantly check HTTP security headers, cookie flags, TLS/SSL handshakes, and DNS anti-spoofing records. You can then generate remediation configurations ready for copy-pasting, tailored to your specific tech stack all without affecting your production environment.
 
 ---
 
