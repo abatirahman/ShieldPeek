@@ -18,6 +18,7 @@ import {
   FileText,
   Globe,
   HelpCircle,
+  Info,
   Lock,
   Search,
   Server,
@@ -44,6 +45,7 @@ interface ReportViewProps {
   report: ScanReport;
   locale: Locale;
   shareUrl?: string;
+  defaultTab?: ReportTab;
 }
 
 type ReportTab = "headers" | "tls_dns" | "fixes" | "raw";
@@ -52,64 +54,74 @@ export function getGradePalette(
   grade: LetterGrade | null,
   completeness: ScanCompleteness = "complete"
 ): {
-  bg: string;
   border: string;
   text: string;
-  ring: string;
 } {
   if (completeness !== "complete" || grade === null) {
     return {
-      bg: "var(--accent-amber-soft)",
-      border: "rgba(245, 158, 11, 0.38)",
-      text: "var(--accent-amber)",
-      ring: "#f59e0b",
+      border: "var(--warning)",
+      text: "var(--warning)",
     };
   }
   if (grade === "A+" || grade === "A") {
     return {
-      bg: "var(--accent-emerald-soft)",
-      border: "rgba(16, 185, 129, 0.38)",
-      text: "var(--accent-emerald)",
-      ring: "#10b981",
+      border: "var(--pass)",
+      text: "var(--pass)",
     };
   }
   if (grade === "B") {
     return {
-      bg: "var(--accent-blue-soft)",
-      border: "rgba(59, 130, 246, 0.38)",
-      text: "var(--accent-blue)",
-      ring: "#3b82f6",
+      border: "var(--action)",
+      text: "var(--action)",
     };
   }
   if (grade === "C") {
     return {
-      bg: "var(--accent-amber-soft)",
-      border: "rgba(245, 158, 11, 0.38)",
-      text: "var(--accent-amber)",
-      ring: "#f59e0b",
+      border: "var(--warning)",
+      text: "var(--warning)",
     };
   }
   return {
-    bg: "var(--accent-rose-soft)",
-    border: "rgba(239, 68, 68, 0.38)",
-    text: "var(--accent-rose)",
-    ring: "#ef4444",
+    border: "var(--danger)",
+    text: "var(--danger)",
   };
 }
 
-function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }) {
+export function GradeStatusIcon({
+  grade,
+  completeness,
+}: {
+  grade: LetterGrade | null;
+  completeness: ScanCompleteness;
+}) {
+  if (completeness === "unscored") {
+    return <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (completeness === "incomplete" || grade === null) {
+    return <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (grade === "A+" || grade === "A" || grade === "B") {
+    return <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (grade === "C") {
+    return <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  return <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+}
+
+export function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }) {
   const t = translations[locale];
   if (status === "pass") {
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
+        className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold tracking-wide border shrink-0"
         style={{
-          backgroundColor: "var(--accent-emerald-soft)",
-          color: "var(--accent-emerald)",
-          border: "1px solid rgba(16, 185, 129, 0.28)",
+          backgroundColor: "var(--bg)",
+          color: "var(--pass)",
+          borderColor: "var(--pass)",
         }}
       >
-        <CheckCircle2 className="h-3.5 w-3.5" />
+        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t.status.pass}
       </span>
     );
@@ -117,14 +129,14 @@ function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }
   if (status === "warn") {
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
+        className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold tracking-wide border shrink-0"
         style={{
-          backgroundColor: "var(--accent-amber-soft)",
-          color: "var(--accent-amber)",
-          border: "1px solid rgba(245, 158, 11, 0.28)",
+          backgroundColor: "var(--bg)",
+          color: "var(--warning)",
+          borderColor: "var(--warning)",
         }}
       >
-        <AlertTriangle className="h-3.5 w-3.5" />
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t.status.warn}
       </span>
     );
@@ -132,28 +144,28 @@ function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }
   if (status === "unchecked") {
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
+        className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold tracking-wide border shrink-0"
         style={{
-          backgroundColor: "var(--bg-elevated)",
-          color: "var(--text-secondary)",
-          border: "1px solid var(--border-strong)",
+          backgroundColor: "var(--bg)",
+          color: "var(--muted)",
+          borderColor: "var(--border-strong)",
         }}
       >
-        <HelpCircle className="h-3.5 w-3.5" />
+        <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t.status.unchecked}
       </span>
     );
   }
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide"
+      className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold tracking-wide border shrink-0"
       style={{
-        backgroundColor: "var(--accent-rose-soft)",
-        color: "var(--accent-rose)",
-        border: "1px solid rgba(239, 68, 68, 0.28)",
+        backgroundColor: "var(--bg)",
+        color: "var(--danger)",
+        borderColor: "var(--danger)",
       }}
     >
-      <XCircle className="h-3.5 w-3.5" />
+      <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {t.status.fail}
     </span>
   );
@@ -162,23 +174,63 @@ function StatusBadge({ status, locale }: { status: AuditStatus; locale: Locale }
 function SeverityPill({ severity, locale }: { severity: FindingSeverity; locale: Locale }) {
   const t = translations[locale];
   const label = t.severity[severity];
-  const styles =
-    severity === "high"
-      ? { bg: "var(--accent-rose-soft)", color: "var(--accent-rose)" }
-      : severity === "medium"
-        ? { bg: "var(--accent-amber-soft)", color: "var(--accent-amber)" }
-        : severity === "low"
-          ? { bg: "var(--accent-blue-soft)", color: "var(--accent-blue)" }
-          : { bg: "var(--bg-elevated)", color: "var(--text-secondary)" };
+
+  if (severity === "high") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide border"
+        style={{
+          backgroundColor: "var(--bg)",
+          color: "var(--danger)",
+          borderColor: "var(--danger)",
+        }}
+      >
+        <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+        {t.severity.label}: {label}
+      </span>
+    );
+  }
+  if (severity === "medium") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide border"
+        style={{
+          backgroundColor: "var(--bg)",
+          color: "var(--warning)",
+          borderColor: "var(--warning)",
+        }}
+      >
+        <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+        {t.severity.label}: {label}
+      </span>
+    );
+  }
+  if (severity === "low") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide border"
+        style={{
+          backgroundColor: "var(--bg)",
+          color: "var(--action)",
+          borderColor: "var(--action)",
+        }}
+      >
+        <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+        {t.severity.label}: {label}
+      </span>
+    );
+  }
 
   return (
     <span
-      className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide border"
       style={{
-        backgroundColor: styles.bg,
-        color: styles.color,
+        backgroundColor: "var(--bg)",
+        color: "var(--muted)",
+        borderColor: "var(--border)",
       }}
     >
+      <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
       {t.severity.label}: {label}
     </span>
   );
@@ -195,13 +247,14 @@ function DnsStatusBadge({
   if (status === "present") {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold"
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold border"
         style={{
-          backgroundColor: "var(--accent-emerald-soft)",
-          color: "var(--accent-emerald)",
+          backgroundColor: "var(--bg)",
+          color: "var(--pass)",
+          borderColor: "var(--pass)",
         }}
       >
-        <CheckCircle2 className="h-3.5 w-3.5" />
+        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t.status.present}
       </span>
     );
@@ -209,27 +262,28 @@ function DnsStatusBadge({
   if (status === "unchecked") {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold"
+        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold border"
         style={{
-          backgroundColor: "var(--bg-canvas)",
-          color: "var(--text-secondary)",
-          border: "1px solid var(--border-strong)",
+          backgroundColor: "var(--bg)",
+          color: "var(--muted)",
+          borderColor: "var(--border-strong)",
         }}
       >
-        <HelpCircle className="h-3.5 w-3.5" />
+        <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {t.status.unchecked}
       </span>
     );
   }
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold"
+      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold border"
       style={{
-        backgroundColor: "var(--accent-amber-soft)",
-        color: "var(--accent-amber)",
+        backgroundColor: "var(--bg)",
+        color: "var(--warning)",
+        borderColor: "var(--warning)",
       }}
     >
-      <AlertTriangle className="h-3.5 w-3.5" />
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {t.status.missing}
     </span>
   );
@@ -247,9 +301,9 @@ function triggerFileDownload(filename: string, content: string, mimeType: string
   URL.revokeObjectURL(url);
 }
 
-export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
+export function ReportView({ report, locale, shareUrl, defaultTab = "headers" }: ReportViewProps) {
   const t = translations[locale];
-  const [activeTab, setActiveTab] = useState<ReportTab>("headers");
+  const [activeTab, setActiveTab] = useState<ReportTab>(defaultTab);
   const [expandedHeaders, setExpandedHeaders] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     const firstIssue = report.headers.find(
@@ -356,28 +410,40 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
   return (
     <div className="space-y-6">
       {/* Executive Summary Card */}
-      <section className="surface-card rounded-2xl p-5 sm:p-6 shadow-sm">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+      <section className="surface-panel rounded-lg p-5 sm:p-6">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           {/* Left: Grade / Completeness + Score + Target Info */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center min-w-0">
             <div
-              className="flex min-h-24 min-w-28 px-3 shrink-0 flex-col items-center justify-center rounded-2xl font-bold text-center"
+              className="flex min-h-24 min-w-28 px-3 shrink-0 flex-col items-center justify-center rounded-lg font-bold text-center border-2"
               style={{
-                backgroundColor: palette.bg,
-                border: `1.5px solid ${palette.border}`,
+                backgroundColor: "var(--bg)",
+                borderColor: palette.border,
                 color: palette.text,
               }}
             >
               {report.completeness === "unscored" ? (
-                <span className="text-sm uppercase tracking-wider">
-                  {t.summary.unscoredBadge}
-                </span>
+                <div className="flex flex-col items-center gap-1">
+                  <GradeStatusIcon
+                    grade={report.grade}
+                    completeness={report.completeness}
+                  />
+                  <span className="text-xs uppercase tracking-wider">
+                    {t.summary.unscoredBadge}
+                  </span>
+                </div>
               ) : report.completeness === "incomplete" ? (
                 <>
-                  <span className="text-sm uppercase tracking-wider">
-                    {t.summary.incompleteBadge}
-                  </span>
-                  <span className="mt-1.5 text-xs font-mono opacity-90">
+                  <div className="inline-flex items-center gap-1">
+                    <GradeStatusIcon
+                      grade={report.grade}
+                      completeness={report.completeness}
+                    />
+                    <span className="text-xs uppercase tracking-wider">
+                      {t.summary.incompleteBadge}
+                    </span>
+                  </div>
+                  <span className="mt-1.5 text-xs tabular-nums" style={{ color: "var(--text)" }}>
                     {report.score}
                     {t.summary.outOf100}
                     {report.scoreIsProvisional ? ` · ${t.summary.provisionalBadge}` : ""}
@@ -385,10 +451,16 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 </>
               ) : (
                 <>
-                  <span className="text-4xl tracking-tight leading-none">
-                    {report.grade}
-                  </span>
-                  <span className="mt-1.5 text-xs font-mono opacity-90">
+                  <div className="inline-flex items-center gap-1.5">
+                    <GradeStatusIcon
+                      grade={report.grade}
+                      completeness={report.completeness}
+                    />
+                    <span className="text-3xl tracking-tight leading-none">
+                      {report.grade}
+                    </span>
+                  </div>
+                  <span className="mt-1.5 text-xs tabular-nums" style={{ color: "var(--text)" }}>
                     {report.score}
                     {t.summary.outOf100}
                   </span>
@@ -400,16 +472,16 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className="text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-muted)" }}
+                  style={{ color: "var(--muted)" }}
                 >
                   {t.summary.executiveSummary}
                 </span>
                 <span
-                  className="rounded-full px-2 py-0.5 text-xs font-mono"
+                  className="rounded px-2 py-0.5 text-xs font-medium tabular-nums border"
                   style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    color: "var(--text-secondary)",
-                    border: "1px solid var(--border-subtle)",
+                    backgroundColor: "var(--bg)",
+                    color: "var(--text)",
+                    borderColor: "var(--border)",
                   }}
                 >
                   {report.statusCode !== null
@@ -418,74 +490,80 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 </span>
                 {report.completeness !== "unscored" && (
                   <span
-                    className="rounded-full px-2 py-0.5 text-xs font-medium"
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold tabular-nums border"
                     style={{
-                      backgroundColor:
-                        report.missingOrWeakCount === 0
-                          ? "var(--accent-emerald-soft)"
-                          : "var(--accent-amber-soft)",
+                      backgroundColor: "var(--bg)",
                       color:
                         report.missingOrWeakCount === 0
-                          ? "var(--accent-emerald)"
-                          : "var(--accent-amber)",
+                          ? "var(--pass)"
+                          : "var(--warning)",
+                      borderColor:
+                        report.missingOrWeakCount === 0
+                          ? "var(--pass)"
+                          : "var(--warning)",
                     }}
                   >
+                    {report.missingOrWeakCount === 0 ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
                     {passedCount}/8 {t.summary.passedHeaders}
                   </span>
                 )}
               </div>
 
-              <h2 className="truncate text-xl sm:text-2xl font-bold tracking-tight">
+              <h2 className="break-all text-lg sm:text-2xl font-bold tracking-tight font-code">
                 {report.hostname}
               </h2>
 
               <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono"
-                style={{ color: "var(--text-secondary)" }}
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs"
+                style={{ color: "var(--muted)" }}
               >
                 <a
                   href={report.finalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:underline break-all"
+                  className="inline-flex min-h-11 items-center gap-1.5 py-1.5 font-code hover:underline break-all"
+                  style={{ color: "var(--action)" }}
                 >
-                  {report.finalUrl}
-                  <ExternalLink className="h-3 w-3 shrink-0" />
+                  <span>{report.finalUrl}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </a>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span>
                   {report.redirects.length > 0
                     ? `${report.redirects.length} ${t.summary.redirectsFollowed}`
                     : t.summary.directConnection}
                 </span>
-                <span>·</span>
-                <span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
                   {t.summary.scannedAtLabel}: {formattedScanTime}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Right: Share & Export Actions */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* Right: Share & Export Actions (all >= 44px height) */}
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-strong)",
-                color: "var(--text-primary)",
-              }}
+              className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer"
             >
               {copiedShare ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <Check
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: "var(--pass)" }}
+                    aria-hidden="true"
+                  />
                   {t.summary.copiedLink}
                 </>
               ) : (
                 <>
-                  <Share2 className="h-3.5 w-3.5" />
+                  <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {t.summary.copyShareLink}
                 </>
               )}
@@ -494,53 +572,50 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             <button
               type="button"
               onClick={handleExportMd}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
+              className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer"
             >
-              <FileText className="h-3.5 w-3.5 text-blue-400" />
+              <FileText
+                className="h-4 w-4 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.exportMd}
             </button>
 
             <button
               type="button"
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
+              className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer"
             >
-              <FileJson className="h-3.5 w-3.5 text-emerald-400" />
+              <FileJson
+                className="h-4 w-4 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.exportJson}
             </button>
           </div>
         </div>
 
-        {/* Incomplete / Unscored Notice Banner */}
+        {/* Incomplete / Unscored Notice Banner (High contrast on --bg with semantic left border) */}
         {report.completeness !== "complete" && localizedUnchecked.length > 0 && (
           <div
-            className="mt-5 rounded-xl p-4 text-xs space-y-1.5"
-            style={{
-              backgroundColor: "var(--accent-amber-soft)",
-              border: "1px solid rgba(245, 158, 11, 0.35)",
-              color: "var(--accent-amber)",
-            }}
+            className="mt-5 inset-panel rounded-md p-4 text-xs space-y-1.5 border-l-4"
+            style={{ borderLeftColor: "var(--warning)" }}
             role="status"
           >
-            <div className="font-semibold flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
+            <div
+              className="font-semibold flex items-center gap-1.5"
+              style={{ color: "var(--warning)" }}
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 {report.completeness === "unscored"
                   ? t.summary.unscoredNoticeTitle
                   : t.summary.incompleteNoticeTitle}
               </span>
             </div>
-            <ul className="list-disc pl-5 space-y-0.5">
+            <ul className="list-disc pl-5 space-y-0.5" style={{ color: "var(--text)" }}>
               {localizedUnchecked.map((msg, idx) => (
                 <li key={idx}>{msg}</li>
               ))}
@@ -549,31 +624,37 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
         )}
 
         {/* 4 Telemetry Sub-Cards */}
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="elevated-card rounded-xl p-3.5">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="inset-panel rounded-md p-3.5">
             <div
               className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: "var(--text-secondary)" }}
+              style={{ color: "var(--muted)" }}
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
+              <ShieldCheck
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.securityScore}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {report.score !== null ? (
                 <>
-                  <span className="text-lg font-bold font-mono">{report.score}/100</span>
+                  <span className="text-lg font-bold tabular-nums">{report.score}/100</span>
                   {report.scoreIsProvisional && (
                     <span
-                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold border"
                       style={{
-                        backgroundColor: "var(--accent-amber-soft)",
-                        color: "var(--accent-amber)",
+                        backgroundColor: "var(--surface)",
+                        color: "var(--warning)",
+                        borderColor: "var(--warning)",
                       }}
                     >
+                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                       {t.summary.provisionalBadge} (≤ -10)
                     </span>
                   )}
-                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  <span className="text-xs tabular-nums" style={{ color: "var(--muted)" }}>
                     ({report.breakdown.headerPoints}h
                     {report.breakdown.leakDeduction > 0
                       ? ` -${report.breakdown.leakDeduction}l`
@@ -588,33 +669,48 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   </span>
                 </>
               ) : (
-                <span className="text-base font-bold font-mono">
+                <span className="inline-flex items-center gap-1 text-sm font-semibold">
+                  <HelpCircle
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: "var(--muted)" }}
+                    aria-hidden="true"
+                  />
                   {t.summary.unscoredBadge}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="elevated-card rounded-xl p-3.5">
+          <div className="inset-panel rounded-md p-3.5">
             <div
               className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: "var(--text-secondary)" }}
+              style={{ color: "var(--muted)" }}
             >
-              <Clock className="h-3.5 w-3.5 text-blue-400" />
+              <Clock
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.responseTime}
             </div>
-            <div className="mt-1.5 text-lg font-bold font-mono">{report.responseTimeMs} ms</div>
+            <div className="mt-1.5 text-lg font-bold tabular-nums">
+              {report.responseTimeMs} ms
+            </div>
           </div>
 
-          <div className="elevated-card rounded-xl p-3.5">
+          <div className="inset-panel rounded-md p-3.5">
             <div
               className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: "var(--text-secondary)" }}
+              style={{ color: "var(--muted)" }}
             >
-              <Lock className="h-3.5 w-3.5 text-emerald-400" />
+              <Lock
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.tlsProtocol}
             </div>
-            <div className="mt-1.5 truncate text-base font-bold font-mono">
+            <div className="mt-1.5 break-words text-sm sm:text-base font-bold font-code">
               {report.tls.available && report.tls.protocol
                 ? report.tls.protocol
                 : report.tls.status === "unchecked"
@@ -623,31 +719,54 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </div>
           </div>
 
-          <div className="elevated-card rounded-xl p-3.5">
+          <div className="inset-panel rounded-md p-3.5">
             <div
               className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: "var(--text-secondary)" }}
+              style={{ color: "var(--muted)" }}
             >
-              <Globe className="h-3.5 w-3.5 text-emerald-400" />
+              <Globe
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--action)" }}
+                aria-hidden="true"
+              />
               {t.summary.certExpiry}
             </div>
-            <div className="mt-1.5 text-base font-bold font-mono">
+            <div className="mt-1.5 text-sm font-bold tabular-nums">
               {report.tls.available && report.tls.daysRemaining !== null ? (
                 report.tls.isExpired ? (
-                  <span style={{ color: "var(--accent-rose)" }}>{t.summary.expired}</span>
-                ) : (
                   <span
-                    style={{
-                      color: report.tls.isExpiringSoon
-                        ? "var(--accent-amber)"
-                        : "var(--text-primary)",
-                    }}
+                    className="inline-flex items-center gap-1"
+                    style={{ color: "var(--danger)" }}
                   >
+                    <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {t.summary.expired}
+                  </span>
+                ) : report.tls.isExpiringSoon ? (
+                  <span
+                    className="inline-flex items-center gap-1"
+                    style={{ color: "var(--warning)" }}
+                  >
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {report.tls.daysRemaining} {t.summary.daysLeft}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: "var(--pass)" }}
+                      aria-hidden="true"
+                    />
                     {report.tls.daysRemaining} {t.summary.daysLeft}
                   </span>
                 )
               ) : report.tls.status === "unchecked" ? (
-                t.status.unchecked
+                <span
+                  className="inline-flex items-center gap-1"
+                  style={{ color: "var(--muted)" }}
+                >
+                  <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t.status.unchecked}
+                </span>
               ) : (
                 t.summary.notApplicable
               )}
@@ -656,9 +775,13 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
         </div>
       </section>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (all >= 44px height, --border-strong boundaries, no clipping at 360px) */}
       <div
-        className="flex overflow-x-auto rounded-xl p-1 gap-1 surface-card"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:flex rounded-lg p-1.5 gap-1.5 border"
+        style={{
+          backgroundColor: "var(--surface)",
+          borderColor: "var(--border-strong)",
+        }}
         role="tablist"
         aria-label="Security audit sections"
       >
@@ -699,21 +822,23 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className="flex flex-1 min-w-fit items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs sm:text-sm font-medium transition cursor-pointer"
+              className="flex flex-1 min-h-11 items-center justify-between sm:justify-center gap-2 rounded-md px-3.5 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer border"
               style={{
-                backgroundColor: isActive ? "var(--accent-blue)" : "transparent",
-                color: isActive ? "#ffffff" : "var(--text-secondary)",
+                backgroundColor: isActive ? "var(--action)" : "var(--bg)",
+                color: isActive ? "var(--action-fg)" : "var(--text)",
+                borderColor: isActive ? "var(--action)" : "var(--border-strong)",
               }}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="text-left">{tab.label}</span>
+              </span>
               <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-mono"
+                className="rounded px-2 py-0.5 text-xs font-semibold tabular-nums border shrink-0"
                 style={{
-                  backgroundColor: isActive
-                    ? "rgba(255, 255, 255, 0.2)"
-                    : "var(--bg-elevated)",
-                  color: isActive ? "#ffffff" : "var(--text-secondary)",
+                  backgroundColor: isActive ? "var(--surface)" : "var(--bg)",
+                  color: "var(--text)",
+                  borderColor: isActive ? "var(--border-strong)" : "var(--border)",
                 }}
               >
                 {tab.badge}
@@ -726,15 +851,15 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
       {/* TAB 1: Security Headers & Cookies */}
       {activeTab === "headers" && (
         <div className="space-y-6">
-          <section className="surface-card rounded-2xl overflow-hidden">
-            <div className="p-5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+          <section className="surface-panel rounded-lg overflow-hidden">
+            <div className="p-5 border-b" style={{ borderColor: "var(--border)" }}>
               <h3 className="text-base font-semibold">{t.headersSection.coreHeadersTitle}</h3>
-              <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
                 {t.headersSection.coreHeadersSubtitle}
               </p>
             </div>
 
-            <div className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="divide-y" style={{ borderColor: "var(--border)" }}>
               {report.headers.map((item) => {
                 const isOpen = Boolean(expandedHeaders[item.key]);
                 const detail = t.headerDetails[item.key];
@@ -742,43 +867,63 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 const localizedFix = locale === "id" ? item.fixId : item.fix;
 
                 return (
-                  <div key={item.key} style={{ borderColor: "var(--border-subtle)" }}>
+                  <div key={item.key} style={{ borderColor: "var(--border)" }}>
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => toggleHeaderRow(item.key)}
-                      className="flex w-full items-start sm:items-center justify-between gap-3 p-4 sm:px-5 text-left transition hover:opacity-95 cursor-pointer"
+                      className="focus-inset flex w-full min-h-14 flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 p-4 sm:px-5 text-left transition cursor-pointer"
                     >
-                      <div className="flex items-start sm:items-center gap-3 min-w-0">
-                        <span className="mt-0.5 sm:mt-0" style={{ color: "var(--text-muted)" }}>
-                          {isOpen ? (
-                            <ChevronDown className="h-4 w-4" />
-                          ) : (
-                            <ChevronRight className="h-4 w-4" />
-                          )}
-                        </span>
-                        <StatusBadge status={item.status} locale={locale} />
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
+                        <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
+                          <div className="inline-flex items-center gap-2.5">
+                            <span style={{ color: "var(--muted)" }}>
+                              {isOpen ? (
+                                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </span>
+                            <StatusBadge status={item.status} locale={locale} />
+                          </div>
+
+                          <span
+                            className="sm:hidden text-xs font-semibold tabular-nums rounded px-2.5 py-1 border"
+                            style={{
+                              backgroundColor: "var(--bg)",
+                              color: "var(--muted)",
+                              borderColor: "var(--border)",
+                            }}
+                          >
+                            {item.status === "unchecked"
+                              ? "—"
+                              : `${item.score}/${item.maxScore} ${t.headersSection.points}`}
+                          </span>
+                        </div>
+
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-semibold break-all">
+                            <span className="font-code text-sm font-semibold break-all">
                               {item.headerName}
                             </span>
                             <SeverityPill severity={item.severity} locale={locale} />
                           </div>
                           <p
-                            className="mt-0.5 text-xs line-clamp-2"
-                            style={{ color: "var(--text-secondary)" }}
+                            className="mt-1 text-xs leading-relaxed"
+                            style={{ color: "var(--muted)" }}
                           >
                             {localizedFinding}
                           </p>
                         </div>
                       </div>
 
-                      <div className="shrink-0 text-right">
+                      <div className="hidden sm:block shrink-0 text-right">
                         <span
-                          className="font-mono text-xs font-semibold rounded-md px-2 py-1"
+                          className="text-xs font-semibold tabular-nums rounded px-2.5 py-1 border"
                           style={{
-                            backgroundColor: "var(--bg-elevated)",
-                            color: "var(--text-secondary)",
+                            backgroundColor: "var(--bg)",
+                            color: "var(--muted)",
+                            borderColor: "var(--border)",
                           }}
                         >
                           {item.status === "unchecked"
@@ -790,14 +935,17 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
                     {isOpen && (
                       <div
-                        className="px-5 pb-5 pt-2 space-y-3 text-xs"
-                        style={{ backgroundColor: "var(--bg-elevated)" }}
+                        className="px-4 sm:px-5 pb-5 pt-3 space-y-4 text-xs border-t"
+                        style={{
+                          backgroundColor: "var(--bg)",
+                          borderColor: "var(--border)",
+                        }}
                       >
                         <div className="grid gap-3 md:grid-cols-2">
                           <div>
                             <div
                               className="font-semibold uppercase tracking-wider text-[11px]"
-                              style={{ color: "var(--text-muted)" }}
+                              style={{ color: "var(--muted)" }}
                             >
                               {t.headersSection.prevents}
                             </div>
@@ -806,13 +954,13 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                           <div>
                             <div
                               className="font-semibold uppercase tracking-wider text-[11px]"
-                              style={{ color: "var(--text-muted)" }}
+                              style={{ color: "var(--muted)" }}
                             >
                               {t.headersSection.whyItMatters}
                             </div>
                             <p
                               className="mt-1 leading-relaxed"
-                              style={{ color: "var(--text-secondary)" }}
+                              style={{ color: "var(--muted)" }}
                             >
                               {detail.whyItMatters}
                             </p>
@@ -822,16 +970,16 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                         <div>
                           <div
                             className="font-semibold uppercase tracking-wider text-[11px]"
-                            style={{ color: "var(--text-muted)" }}
+                            style={{ color: "var(--muted)" }}
                           >
                             {t.findingFields.rawEvidence}
                           </div>
                           <div
-                            className="mt-1 rounded-lg p-3 font-mono text-xs break-all"
+                            className="mt-1.5 rounded-md p-3 font-code text-xs break-all border"
                             style={{
-                              backgroundColor: "var(--bg-code)",
-                              color: item.value ? "#e2e8f0" : "#94a3b8",
-                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--surface)",
+                              color: item.value ? "var(--text)" : "var(--muted)",
+                              borderColor: "var(--border)",
                             }}
                           >
                             {item.rawEvidence}
@@ -841,23 +989,23 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                         <div>
                           <div
                             className="font-semibold uppercase tracking-wider text-[11px]"
-                            style={{ color: "var(--text-muted)" }}
+                            style={{ color: "var(--muted)" }}
                           >
                             {t.findingFields.fixLabel}
                           </div>
                           <p
                             className="mt-1 leading-relaxed"
-                            style={{ color: "var(--text-primary)" }}
+                            style={{ color: "var(--text)" }}
                           >
                             {localizedFix}
                           </p>
                         </div>
 
                         <div>
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
                               className="font-semibold uppercase tracking-wider text-[11px]"
-                              style={{ color: "var(--text-muted)" }}
+                              style={{ color: "var(--muted)" }}
                             >
                               {t.headersSection.recommendedValue}
                             </span>
@@ -870,28 +1018,31 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                                 setCopiedHeaderKey(item.key);
                                 setTimeout(() => setCopiedHeaderKey(null), 1500);
                               }}
-                              className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
-                              style={{ color: "var(--accent-blue)" }}
+                              className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold cursor-pointer"
                             >
                               {copiedHeaderKey === item.key ? (
                                 <>
-                                  <Check className="h-3 w-3" />
+                                  <Check
+                                    className="h-3.5 w-3.5"
+                                    style={{ color: "var(--pass)" }}
+                                    aria-hidden="true"
+                                  />
                                   {t.fixesSection.copiedCode}
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="h-3 w-3" />
+                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                                   {t.fixesSection.copyCode}
                                 </>
                               )}
                             </button>
                           </div>
                           <div
-                            className="mt-1 rounded-lg p-3 font-mono text-xs break-all"
+                            className="mt-1.5 rounded-md p-3 font-code text-xs break-all border"
                             style={{
-                              backgroundColor: "var(--bg-code)",
-                              color: "#93c5fd",
-                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--surface)",
+                              color: "var(--text)",
+                              borderColor: "var(--border)",
                             }}
                           >
                             {item.key === "content-security-policy" &&
@@ -901,16 +1052,16 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                           </div>
                         </div>
 
-                        <div className="pt-1">
+                        <div>
                           <a
                             href={item.referenceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
-                            style={{ color: "var(--accent-blue)" }}
+                            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold hover:underline"
+                            style={{ color: "var(--action)" }}
                           >
                             {t.findingFields.referenceLabel}: {item.referenceLabel}
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           </a>
                         </div>
                       </div>
@@ -924,60 +1075,70 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
           {/* Info Leakage + Cookies Grid */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Leakage Card */}
-            <section className="surface-card rounded-2xl p-5">
+            <section className="surface-panel rounded-lg p-5">
               <div className="flex items-center gap-2">
-                <Server className="h-4 w-4 text-blue-400" />
+                <Server
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: "var(--action)" }}
+                  aria-hidden="true"
+                />
                 <h3 className="text-base font-semibold">{t.headersSection.leakageTitle}</h3>
               </div>
-              <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
                 {t.headersSection.leakageSubtitle}
               </p>
 
               <div className="mt-4 space-y-3">
-                {report.completeness === "unscored" ? (
-                  <div className="elevated-card rounded-xl p-3.5 text-xs">
+                {report.completeness === "unscored" && report.leaks.length === 0 ? (
+                  <div className="inset-panel rounded-md p-3.5 text-xs">
                     <StatusBadge status="unchecked" locale={locale} />
                   </div>
                 ) : activeLeaks.length === 0 && report.leaks.length === 0 ? (
                   <div
-                    className="flex items-start gap-2.5 rounded-xl p-3.5 text-xs"
-                    style={{
-                      backgroundColor: "var(--accent-emerald-soft)",
-                      color: "var(--accent-emerald)",
-                    }}
+                    className="inset-panel flex items-start gap-2.5 rounded-md p-3.5 text-xs border-l-4"
+                    style={{ borderLeftColor: "var(--pass)" }}
                   >
-                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                    <span>{t.headersSection.noLeaksDetected}</span>
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 mt-0.5"
+                      style={{ color: "var(--pass)" }}
+                      aria-hidden="true"
+                    />
+                    <span style={{ color: "var(--text)" }}>
+                      {t.headersSection.noLeaksDetected}
+                    </span>
                   </div>
                 ) : (
                   <>
                     {activeLeaks.length === 0 && (
                       <div
-                        className="flex items-start gap-2.5 rounded-xl p-3.5 text-xs"
-                        style={{
-                          backgroundColor: "var(--accent-emerald-soft)",
-                          color: "var(--accent-emerald)",
-                        }}
+                        className="inset-panel flex items-start gap-2.5 rounded-md p-3.5 text-xs border-l-4"
+                        style={{ borderLeftColor: "var(--pass)" }}
                       >
-                        <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                        <span>{t.headersSection.noLeaksDetected}</span>
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0 mt-0.5"
+                          style={{ color: "var(--pass)" }}
+                          aria-hidden="true"
+                        />
+                        <span style={{ color: "var(--text)" }}>
+                          {t.headersSection.noLeaksDetected}
+                        </span>
                       </div>
                     )}
                     {report.leaks.map((leak, idx) => (
                       <div
                         key={`${leak.headerName}-${idx}`}
-                        className="elevated-card rounded-xl p-3.5 space-y-2"
+                        className="inset-panel rounded-md p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold">
+                          <span className="font-code text-xs font-semibold break-all">
                             {leak.rawEvidence}
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <SeverityPill severity={leak.severity} locale={locale} />
                             <StatusBadge status={leak.status} locale={locale} />
                           </div>
                         </div>
-                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                        <p className="text-xs" style={{ color: "var(--muted)" }}>
                           {locale === "id" ? leak.descriptionId : leak.description}
                         </p>
                         {leak.status !== "pass" && (
@@ -990,11 +1151,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                           href={leak.referenceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
-                          style={{ color: "var(--accent-blue)" }}
+                          className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold hover:underline"
+                          style={{ color: "var(--action)" }}
                         >
                           {leak.referenceLabel}
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         </a>
                       </div>
                     ))}
@@ -1004,27 +1165,34 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </section>
 
             {/* Cookies Card */}
-            <section className="surface-card rounded-2xl p-5">
+            <section className="surface-panel rounded-lg p-5">
               <div className="flex items-center gap-2">
-                <Cookie className="h-4 w-4 text-blue-400" />
+                <Cookie
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: "var(--action)" }}
+                  aria-hidden="true"
+                />
                 <h3 className="text-base font-semibold">{t.headersSection.cookiesTitle}</h3>
               </div>
-              <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
                 {t.headersSection.cookiesSubtitle}
               </p>
 
               <div className="mt-4 space-y-3">
-                {report.completeness === "unscored" ? (
-                  <div className="elevated-card rounded-xl p-3.5 text-xs">
+                {report.completeness === "unscored" && report.cookies.length === 0 ? (
+                  <div className="inset-panel rounded-md p-3.5 text-xs">
                     <StatusBadge status="unchecked" locale={locale} />
                   </div>
                 ) : report.cookies.length === 0 ? (
-                  <div
-                    className="flex items-start gap-2.5 rounded-xl p-3.5 text-xs elevated-card"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
-                    <span>{t.headersSection.noCookiesDetected}</span>
+                  <div className="inset-panel flex items-start gap-2.5 rounded-md p-3.5 text-xs">
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 mt-0.5"
+                      style={{ color: "var(--pass)" }}
+                      aria-hidden="true"
+                    />
+                    <span style={{ color: "var(--muted)" }}>
+                      {t.headersSection.noCookiesDetected}
+                    </span>
                   </div>
                 ) : (
                   report.cookies.map((cookie, idx) => {
@@ -1033,23 +1201,24 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     return (
                       <div
                         key={`${cookie.name}-${idx}`}
-                        className="elevated-card rounded-xl p-3.5 space-y-2"
+                        className="inset-panel rounded-md p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold break-all">
+                          <span className="font-code text-xs font-bold break-all">
                             {cookie.name}
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <SeverityPill severity={cookie.severity} locale={locale} />
                             <StatusBadge status={cookie.status} locale={locale} />
                           </div>
                         </div>
 
                         <div
-                          className="rounded p-2 font-mono text-[11px] break-all"
+                          className="rounded p-2.5 font-code text-xs break-all border"
                           style={{
-                            backgroundColor: "var(--bg-code)",
-                            color: "#cbd5e1",
+                            backgroundColor: "var(--surface)",
+                            color: "var(--text)",
+                            borderColor: "var(--border)",
                           }}
                         >
                           {cookie.rawEvidence}
@@ -1058,7 +1227,7 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                         {localizedIssues.length > 0 && (
                           <ul
                             className="list-disc pl-4 space-y-0.5 text-xs"
-                            style={{ color: "var(--text-secondary)" }}
+                            style={{ color: "var(--muted)" }}
                           >
                             {localizedIssues.map((iss, i) => (
                               <li key={i}>{iss}</li>
@@ -1077,11 +1246,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                           href={cookie.referenceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
-                          style={{ color: "var(--accent-blue)" }}
+                          className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold hover:underline"
+                          style={{ color: "var(--action)" }}
                         >
                           {cookie.referenceLabel}
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         </a>
                       </div>
                     );
@@ -1097,11 +1266,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
       {activeTab === "tls_dns" && (
         <div className="space-y-6">
           {/* SSL/TLS Certificate Card */}
-          <section className="surface-card rounded-2xl p-5 sm:p-6">
+          <section className="surface-panel rounded-lg p-5 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold">{t.tlsSection.certInspectorTitle}</h3>
-                <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
                   {t.tlsSection.certInspectorSubtitle}
                 </p>
               </div>
@@ -1111,20 +1280,19 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 <StatusBadge status={report.tls.status} locale={locale} />
                 {report.tls.available && (
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold border"
                     style={{
-                      backgroundColor: report.tls.authorized
-                        ? "var(--accent-emerald-soft)"
-                        : "var(--accent-rose-soft)",
-                      color: report.tls.authorized
-                        ? "var(--accent-emerald)"
-                        : "var(--accent-rose)",
+                      backgroundColor: "var(--bg)",
+                      color: report.tls.authorized ? "var(--pass)" : "var(--danger)",
+                      borderColor: report.tls.authorized
+                        ? "var(--pass)"
+                        : "var(--danger)",
                     }}
                   >
                     {report.tls.authorized ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     ) : (
-                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
                     {report.tls.authorized
                       ? t.tlsSection.trustedCert
@@ -1135,11 +1303,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </div>
 
             <div
-              className="mt-4 rounded-lg p-3 font-mono text-xs break-all"
+              className="mt-4 rounded-md p-3 font-code text-xs break-all border"
               style={{
-                backgroundColor: "var(--bg-code)",
-                color: "#cbd5e1",
-                border: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg)",
+                color: "var(--text)",
+                borderColor: "var(--border)",
               }}
             >
               {report.tls.rawEvidence}
@@ -1147,20 +1315,18 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
             {!report.tls.available ? (
               <div
-                className="mt-4 rounded-xl p-4 text-xs space-y-2"
+                className="mt-4 inset-panel rounded-md p-4 text-xs space-y-2 border-l-4"
                 style={{
-                  backgroundColor:
+                  borderLeftColor:
                     report.tls.status === "unchecked"
-                      ? "var(--bg-elevated)"
-                      : "var(--accent-rose-soft)",
-                  color:
-                    report.tls.status === "unchecked"
-                      ? "var(--text-secondary)"
-                      : "var(--accent-rose)",
+                      ? "var(--border)"
+                      : "var(--danger)",
                 }}
               >
-                <p>{locale === "id" ? report.tls.explanationId : report.tls.explanation}</p>
-                <p className="font-medium">
+                <p style={{ color: "var(--text)" }}>
+                  {locale === "id" ? report.tls.explanationId : report.tls.explanation}
+                </p>
+                <p className="font-medium" style={{ color: "var(--muted)" }}>
                   {t.findingFields.fixLabel}:{" "}
                   {locale === "id" ? report.tls.fixId : report.tls.fix}
                 </p>
@@ -1168,10 +1334,10 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             ) : (
               <div className="mt-5 space-y-5">
                 {/* Validity Timeline Progress Bar */}
-                <div className="elevated-card rounded-xl p-4">
+                <div className="inset-panel rounded-md p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-medium">{t.tlsSection.validityTimeline}</span>
-                    <span className="font-mono font-semibold">
+                    <span className="font-semibold tabular-nums">
                       {report.tls.daysRemaining !== null
                         ? report.tls.isExpired
                           ? t.summary.expired
@@ -1180,24 +1346,27 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     </span>
                   </div>
                   <div
-                    className="mt-2.5 h-2 w-full overflow-hidden rounded-full"
-                    style={{ backgroundColor: "var(--bg-canvas)" }}
+                    className="mt-2.5 h-2 w-full overflow-hidden rounded-full border"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
                   >
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
                         width: `${certLifespanPercent}%`,
                         backgroundColor: report.tls.isExpired
-                          ? "var(--accent-rose)"
+                          ? "var(--danger)"
                           : report.tls.isExpiringSoon
-                            ? "var(--accent-amber)"
-                            : "var(--accent-emerald)",
+                            ? "var(--warning)"
+                            : "var(--pass)",
                       }}
                     />
                   </div>
                   <div
-                    className="mt-2 flex justify-between text-[11px] font-mono"
-                    style={{ color: "var(--text-muted)" }}
+                    className="mt-2 flex flex-wrap justify-between gap-2 text-xs tabular-nums"
+                    style={{ color: "var(--muted)" }}
                   >
                     <span>
                       {t.tlsSection.validFrom}:{" "}
@@ -1216,62 +1385,78 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
                 {/* TLS Details Grid */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.protocol}
                     </div>
-                    <div className="mt-1 font-mono text-sm font-semibold">
+                    <div className="mt-1 font-code text-sm font-semibold">
                       {report.tls.protocol ?? t.summary.notApplicable}
                     </div>
                   </div>
 
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.cipherSuite}
                     </div>
-                    <div className="mt-1 font-mono text-xs font-semibold break-all">
+                    <div className="mt-1 font-code text-xs font-semibold break-all">
                       {report.tls.cipherName ?? t.summary.notApplicable}
                     </div>
                   </div>
 
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.httpToHttps}
                     </div>
                     <div className="mt-1 text-xs font-semibold">
                       {report.tls.httpToHttpsStatus === "unchecked" ? (
-                        <span style={{ color: "var(--text-secondary)" }}>
+                        <span
+                          className="inline-flex items-center gap-1"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t.status.unchecked}
                         </span>
                       ) : report.tls.redirectsHttpToHttps === true ? (
-                        <span style={{ color: "var(--accent-emerald)" }}>
+                        <span
+                          className="inline-flex items-center gap-1"
+                          style={{ color: "var(--pass)" }}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t.tlsSection.enforced}
                         </span>
                       ) : report.tls.redirectsHttpToHttps === false ? (
-                        <span style={{ color: "var(--accent-amber)" }}>
+                        <span
+                          className="inline-flex items-center gap-1"
+                          style={{ color: "var(--warning)" }}
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t.tlsSection.notEnforced}
                         </span>
                       ) : (
-                        <span style={{ color: "var(--text-secondary)" }}>
+                        <span
+                          className="inline-flex items-center gap-1"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t.summary.notApplicable}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.issuer}
                     </div>
@@ -1280,33 +1465,32 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     </div>
                   </div>
 
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.subject}
                     </div>
-                    <div className="mt-1 font-mono text-xs font-semibold break-all">
+                    <div className="mt-1 font-code text-xs font-semibold break-all">
                       {report.tls.subject ?? report.hostname}
                     </div>
                   </div>
 
-                  <div className="elevated-card rounded-xl p-3.5">
+                  <div className="inset-panel rounded-md p-3.5">
                     <div
-                      className="text-[11px] uppercase tracking-wider"
-                      style={{ color: "var(--text-muted)" }}
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.tlsSection.sanCount}
                     </div>
-                    <div className="mt-1 font-mono text-xs font-semibold">
+                    <div className="mt-1 text-xs font-semibold tabular-nums">
                       {report.tls.sanCount} SAN(s)
                     </div>
                     {report.tls.sanPreview.length > 0 && (
                       <div
-                        className="mt-1 text-[11px] font-mono truncate"
-                        style={{ color: "var(--text-secondary)" }}
-                        title={report.tls.sanPreview.join(", ")}
+                        className="mt-1 text-[11px] font-code break-all"
+                        style={{ color: "var(--muted)" }}
                       >
                         {report.tls.sanPreview.slice(0, 3).join(", ")}
                         {report.tls.sanCount > 3 ? ` +${report.tls.sanCount - 3}` : ""}
@@ -1317,32 +1501,32 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               </div>
             )}
 
-            <div className="mt-4">
+            <div className="mt-3">
               <a
                 href={report.tls.referenceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
-                style={{ color: "var(--accent-blue)" }}
+                className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold hover:underline"
+                style={{ color: "var(--action)" }}
               >
                 {t.findingFields.referenceLabel}: {report.tls.referenceLabel}
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             </div>
           </section>
 
           {/* DNS Security Section */}
-          <section className="surface-card rounded-2xl p-5 sm:p-6">
+          <section className="surface-panel rounded-lg p-5 sm:p-6">
             <h3 className="text-base font-semibold">
               {t.tlsSection.dnsTitle}{" "}
               <span
-                className="font-mono text-sm font-normal"
-                style={{ color: "var(--text-secondary)" }}
+                className="font-code text-sm font-normal break-all"
+                style={{ color: "var(--muted)" }}
               >
                 ({report.dns.domain})
               </span>
             </h3>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+            <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
               {t.tlsSection.dnsSubtitle}
             </p>
 
@@ -1368,17 +1552,19 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               ).map((dnsItem) => (
                 <div
                   key={dnsItem.title}
-                  className="elevated-card rounded-xl p-4 flex flex-col justify-between space-y-3"
+                  className="inset-panel rounded-md p-4 flex flex-col justify-between space-y-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold">{dnsItem.title}</span>
+                      <span className="font-code text-sm font-bold">{dnsItem.title}</span>
                       <DnsStatusBadge status={dnsItem.record.status} locale={locale} />
                     </div>
-                    <SeverityPill severity={dnsItem.record.severity} locale={locale} />
+                    <div>
+                      <SeverityPill severity={dnsItem.record.severity} locale={locale} />
+                    </div>
                     <p
                       className="text-xs leading-relaxed"
-                      style={{ color: "var(--text-secondary)" }}
+                      style={{ color: "var(--muted)" }}
                     >
                       {dnsItem.desc}
                     </p>
@@ -1386,20 +1572,25 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                       {locale === "id" ? dnsItem.record.detailId : dnsItem.record.detail}
                     </p>
                     {dnsItem.record.status === "missing" && (
-                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                        <strong>{t.findingFields.fixLabel}:</strong>{" "}
+                      <p className="text-xs" style={{ color: "var(--muted)" }}>
+                        <strong style={{ color: "var(--text)" }}>
+                          {t.findingFields.fixLabel}:
+                        </strong>{" "}
                         {locale === "id" ? dnsItem.record.fixId : dnsItem.record.fix}
                       </p>
                     )}
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <div
-                      className="rounded-lg p-2.5 font-mono text-[11px] break-all max-h-28 overflow-y-auto"
+                      className="rounded p-2.5 font-code text-xs break-all max-h-28 overflow-y-auto border"
                       style={{
-                        backgroundColor: "var(--bg-code)",
-                        color: dnsItem.record.records.length > 0 ? "#a7f3d0" : "#94a3b8",
-                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: "var(--surface)",
+                        color:
+                          dnsItem.record.records.length > 0
+                            ? "var(--text)"
+                            : "var(--muted)",
+                        borderColor: "var(--border)",
                       }}
                     >
                       {dnsItem.record.rawEvidence}
@@ -1408,11 +1599,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                       href={dnsItem.record.referenceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
-                      style={{ color: "var(--accent-blue)" }}
+                      className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold hover:underline"
+                      style={{ color: "var(--action)" }}
                     >
                       {dnsItem.record.referenceLabel}
-                      <ExternalLink className="h-3 w-3" />
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
                 </div>
@@ -1424,33 +1615,33 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
       {/* TAB 3: Dynamic Smart Fixes */}
       {activeTab === "fixes" && (
-        <section className="surface-card rounded-2xl p-5 sm:p-6 space-y-5">
+        <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-5">
           <div>
             <h3 className="text-base font-semibold">{t.fixesSection.title}</h3>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+            <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
               {t.fixesSection.subtitle}
             </p>
           </div>
 
           {report.completeness === "unscored" ? (
-            <div className="elevated-card rounded-xl p-5 text-xs">
+            <div className="inset-panel rounded-md p-5 text-xs" style={{ color: "var(--muted)" }}>
               {locale === "id" ? report.httpOutcomeReasonId : report.httpOutcomeReason}
             </div>
           ) : report.missingOrWeakCount === 0 ? (
             <div
-              className="flex items-center gap-3 rounded-xl p-5"
-              style={{
-                backgroundColor: "var(--accent-emerald-soft)",
-                border: "1px solid rgba(16, 185, 129, 0.3)",
-                color: "var(--accent-emerald)",
-              }}
+              className="inset-panel flex items-center gap-3 rounded-md p-5 border-l-4"
+              style={{ borderLeftColor: "var(--pass)" }}
             >
-              <CheckCircle2 className="h-6 w-6 shrink-0" />
+              <CheckCircle2
+                className="h-6 w-6 shrink-0"
+                style={{ color: "var(--pass)" }}
+                aria-hidden="true"
+              />
               <div>
-                <div className="font-semibold text-sm">
+                <div className="font-semibold text-sm" style={{ color: "var(--pass)" }}>
                   {t.fixesSection.allHeadersPassingTitle}
                 </div>
-                <div className="mt-0.5 text-xs opacity-90">
+                <div className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
                   {t.fixesSection.allHeadersPassingDesc}
                 </div>
               </div>
@@ -1461,28 +1652,33 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 "Content-Security-Policy"
               ) && (
                 <div
-                  className="rounded-xl p-3.5 text-xs"
-                  style={{
-                    backgroundColor: "var(--accent-blue-soft)",
-                    color: "var(--accent-blue)",
-                  }}
+                  className="inset-panel flex items-start gap-2.5 rounded-md p-3.5 text-xs border-l-4"
+                  style={{ borderLeftColor: "var(--action)" }}
                 >
-                  {t.findingFields.cspReportOnlyNote}
+                  <Info
+                    className="h-4 w-4 shrink-0 mt-0.5"
+                    style={{ color: "var(--action)" }}
+                    aria-hidden="true"
+                  />
+                  <span style={{ color: "var(--text)" }}>
+                    {t.findingFields.cspReportOnlyNote}
+                  </span>
                 </div>
               )}
 
               {/* Targeted Headers Pills */}
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
+                <span className="font-medium" style={{ color: "var(--muted)" }}>
                   {t.fixesSection.targetingHeaders}
                 </span>
                 {report.fixes[selectedStack].targetedHeaders.map((hName) => (
                   <span
                     key={hName}
-                    className="rounded-md px-2 py-0.5 font-mono text-[11px]"
+                    className="rounded px-2 py-0.5 font-code text-xs border"
                     style={{
-                      backgroundColor: "var(--accent-blue-soft)",
-                      color: "var(--accent-blue)",
+                      backgroundColor: "var(--bg)",
+                      color: "var(--action)",
+                      borderColor: "var(--border)",
                     }}
                   >
                     {hName}
@@ -1490,8 +1686,8 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                 ))}
               </div>
 
-              {/* 8-Stack Selector Pills */}
-              <div className="flex flex-wrap gap-1.5">
+              {/* 8-Stack Selector Buttons (all >= 44px touch height, --border-strong boundaries) */}
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Target configuration stack">
                 {FIX_STACK_ORDER.map((stackId) => {
                   const snippet = report.fixes[stackId];
                   const active = selectedStack === stackId;
@@ -1499,14 +1695,13 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                     <button
                       key={stackId}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setSelectedStack(stackId)}
-                      className="rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+                      className="inline-flex min-h-11 items-center rounded-md px-3.5 text-xs font-semibold transition cursor-pointer border"
                       style={{
-                        backgroundColor: active
-                          ? "var(--accent-blue)"
-                          : "var(--bg-elevated)",
-                        color: active ? "#ffffff" : "var(--text-secondary)",
-                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: active ? "var(--action)" : "var(--bg)",
+                        color: active ? "var(--action-fg)" : "var(--text)",
+                        borderColor: active ? "var(--action)" : "var(--border-strong)",
                       }}
                     >
                       {snippet.label}
@@ -1517,22 +1712,23 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
               {/* Code Viewer Card */}
               <div
-                className="overflow-hidden rounded-xl"
+                className="overflow-hidden rounded-lg border"
                 style={{
-                  backgroundColor: "var(--bg-code)",
-                  border: "1px solid var(--border-strong)",
+                  backgroundColor: "var(--bg)",
+                  borderColor: "var(--border)",
                 }}
               >
                 <div
-                  className="flex items-center justify-between px-4 py-2.5 border-b text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b text-xs"
                   style={{
-                    borderColor: "rgba(148, 163, 184, 0.16)",
-                    color: "#94a3b8",
+                    backgroundColor: "var(--surface)",
+                    borderColor: "var(--border)",
+                    color: "var(--muted)",
                   }}
                 >
-                  <span className="font-mono">
+                  <span>
                     {t.fixesSection.configFileLabel}{" "}
-                    <strong className="text-slate-200">
+                    <strong className="font-code" style={{ color: "var(--text)" }}>
                       {report.fixes[selectedStack].filename}
                     </strong>
                   </span>
@@ -1540,24 +1736,26 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   <button
                     type="button"
                     onClick={handleCopyFix}
-                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-white transition cursor-pointer"
-                    style={{ backgroundColor: "var(--accent-blue)" }}
+                    className="btn-action inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer"
                   >
                     {copiedFix ? (
                       <>
-                        <Check className="h-3.5 w-3.5" />
+                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                         {t.fixesSection.copiedCode}
                       </>
                     ) : (
                       <>
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
                         {t.fixesSection.copyCode}
                       </>
                     )}
                   </button>
                 </div>
 
-                <pre className="p-4 text-xs font-mono leading-relaxed text-slate-100 overflow-x-auto">
+                <pre
+                  className="p-4 text-xs font-code leading-relaxed overflow-x-auto"
+                  style={{ color: "var(--text)" }}
+                >
                   <code>{report.fixes[selectedStack].code}</code>
                 </pre>
               </div>
@@ -1568,11 +1766,11 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
 
       {/* TAB 4: Raw HTTP Response Headers */}
       {activeTab === "raw" && (
-        <section className="surface-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-base font-semibold">{t.rawSection.title}</h3>
-              <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
                 {t.rawSection.subtitle}
               </p>
             </div>
@@ -1581,35 +1779,29 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
               <button
                 type="button"
                 onClick={() => setRawSortAsc((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
+                className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold cursor-pointer"
               >
-                <ArrowUpDown className="h-3.5 w-3.5" />
+                <ArrowUpDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {rawSortAsc ? t.rawSection.sortAsc : t.rawSection.sortDesc}
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyAllRaw}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
+                className="btn-surface inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold cursor-pointer"
               >
                 {copiedRaw ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: "var(--pass)" }}
+                      aria-hidden="true"
+                    />
                     {t.fixesSection.copiedCode}
                   </>
                 ) : (
                   <>
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {t.rawSection.copyRaw}
                   </>
                 )}
@@ -1620,31 +1812,28 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted)" }}
+              aria-hidden="true"
             />
             <input
               type="text"
               value={rawSearch}
               onChange={(e) => setRawSearch(e.target.value)}
               placeholder={t.rawSection.searchPlaceholder}
-              className="w-full rounded-xl py-2.5 pl-10 pr-4 text-xs sm:text-sm outline-none transition"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
+              aria-label={t.rawSection.searchPlaceholder}
+              className="control-field w-full min-h-11 rounded-md py-2.5 pl-10 pr-4 text-xs sm:text-sm transition"
             />
           </div>
 
           <div
-            className="overflow-x-auto rounded-xl border"
-            style={{ borderColor: "var(--border-subtle)" }}
+            className="overflow-x-auto rounded-lg border"
+            style={{ borderColor: "var(--border)" }}
           >
-            <table className="w-full text-left text-xs font-mono">
+            <table className="w-full text-left text-xs">
               <thead
                 style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  color: "var(--text-secondary)",
+                  backgroundColor: "var(--bg)",
+                  color: "var(--muted)",
                 }}
               >
                 <tr>
@@ -1656,13 +1845,13 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+              <tbody className="divide-y font-code" style={{ borderColor: "var(--border)" }}>
                 {filteredRawHeaders.length === 0 ? (
                   <tr>
                     <td
                       colSpan={2}
                       className="px-4 py-6 text-center font-sans"
-                      style={{ color: "var(--text-muted)" }}
+                      style={{ color: "var(--muted)" }}
                     >
                       {t.rawSection.noMatch}
                     </td>
@@ -1671,14 +1860,17 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
                   filteredRawHeaders.map((entry, idx) => (
                     <tr
                       key={`${entry.name}-${idx}`}
-                      style={{ borderColor: "var(--border-subtle)" }}
+                      style={{ borderColor: "var(--border)" }}
                     >
-                      <td className="px-4 py-2.5 font-semibold align-top break-all text-blue-400">
+                      <td
+                        className="px-4 py-2.5 font-semibold align-top break-all"
+                        style={{ color: "var(--action)" }}
+                      >
                         {entry.name}
                       </td>
                       <td
                         className="px-4 py-2.5 align-top break-all"
-                        style={{ color: "var(--text-primary)" }}
+                        style={{ color: "var(--text)" }}
                       >
                         {entry.value}
                       </td>

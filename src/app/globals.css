@@ -2,50 +2,32 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #090d16;
-  --bg-surface: #0f1624;
-  --bg-elevated: #151e31;
-  --bg-code: #070a12;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.26);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-blue: #3b82f6;
-  --accent-blue-hover: #2563eb;
-  --accent-blue-soft: rgba(59, 130, 246, 0.14);
-  --accent-emerald: #10b981;
-  --accent-emerald-soft: rgba(16, 185, 129, 0.14);
-  --accent-amber: #f59e0b;
-  --accent-amber-soft: rgba(245, 158, 11, 0.14);
-  --accent-rose: #ef4444;
-  --accent-rose-soft: rgba(239, 68, 68, 0.14);
-  --grid-line: rgba(59, 130, 246, 0.045);
-  --hero-glow: radial-gradient(650px circle at 50% 0%, rgba(59, 130, 246, 0.12), transparent 70%);
+  --bg: #0E141B;
+  --surface: #17202A;
+  --text: #E8EDF3;
+  --muted: #A7B4C2;
+  --border: #2B3846;
+  --border-strong: #64748B;
+  --action: #7AA7FF;
+  --action-fg: #0E141B;
+  --pass: #4ADE80;
+  --warning: #FACC15;
+  --danger: #F87171;
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --bg-canvas: #f8fafc;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --bg-code: #0f172a;
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent-blue: #2563eb;
-  --accent-blue-hover: #1d4ed8;
-  --accent-blue-soft: rgba(37, 99, 235, 0.1);
-  --accent-emerald: #059669;
-  --accent-emerald-soft: rgba(5, 150, 105, 0.1);
-  --accent-amber: #d97706;
-  --accent-amber-soft: rgba(217, 119, 6, 0.11);
-  --accent-rose: #dc2626;
-  --accent-rose-soft: rgba(220, 38, 38, 0.1);
-  --grid-line: rgba(15, 23, 42, 0.035);
-  --hero-glow: radial-gradient(650px circle at 50% 0%, rgba(37, 99, 235, 0.08), transparent 70%);
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --text: #111827;
+  --muted: #4B5563;
+  --border: #D5DAE1;
+  --border-strong: #6B7280;
+  --action: #1D4ED8;
+  --action-fg: #FFFFFF;
+  --pass: #15803D;
+  --warning: #A16207;
+  --danger: #B91C1C;
   color-scheme: light;
 }
 
@@ -56,10 +38,10 @@
 html,
 body {
   min-height: 100%;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--bg);
+  color: var(--text);
   font-family:
-    "Inter",
+    var(--font-plex-sans),
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
@@ -69,31 +51,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.bg-grid-pattern {
-  background-image:
-    var(--hero-glow),
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    40px 40px,
-    40px 40px;
-}
-
-.surface-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-}
-
-.elevated-card {
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-}
-
 code,
 pre,
-.font-mono {
+.font-code {
   font-family:
+    var(--font-plex-mono),
     ui-monospace,
     SFMono-Regular,
     "SF Mono",
@@ -101,4 +63,71 @@ pre,
     Consolas,
     "Liberation Mono",
     monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Decorative card & section dividers use --border */
+.surface-panel {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.inset-panel {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+}
+
+/* Interactive control boundaries use --border-strong (>= 3:1 against --bg and --surface) */
+.control-field {
+  background-color: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.control-field:hover:not(:disabled) {
+  border-color: var(--action);
+}
+
+.btn-action {
+  background-color: var(--action);
+  color: var(--action-fg);
+  border: 1px solid var(--action);
+}
+
+.btn-action:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.btn-surface {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.btn-surface:hover:not(:disabled) {
+  border-color: var(--action);
+}
+
+/* WCAG 2.2 AA high-visibility keyboard focus indicator */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus {
+  outline: none;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+/* Inset focus ring for full-width rows inside bordered panels so outlines never clip */
+.focus-inset:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }

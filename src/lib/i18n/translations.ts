@@ -168,6 +168,8 @@ export interface TranslationDictionary {
     subtitle: string;
     winner: string;
     tied: string;
+    noWinnerNotice: string;
+    leadBadge: string;
     metricColumn: string;
     overallGrade: string;
     numericScore: string;
@@ -215,8 +217,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       titleHighlight: "in Seconds.",
       subtitle:
         "Deterministic 0–100 security grading, certificate & cipher inspection, SPF/DMARC/CAA verification, and tailored remediation configs for 8 production stacks.",
-      primaryPlaceholder: "Enter domain or URL (e.g. github.com)",
-      comparePlaceholder: "Second domain to compare (e.g. vercel.com)",
+      primaryPlaceholder: "Domain or URL (e.g. github.com)",
+      comparePlaceholder: "Compare with (e.g. vercel.com)",
       scanButton: "Audit Target",
       scanningButton: "Auditing...",
       compareButton: "Compare Both",
@@ -376,6 +378,9 @@ export const translations: Record<Locale, TranslationDictionary> = {
         "Head-to-head comparison across HTTP headers, TLS posture, server leakage, cookies, and DNS security records.",
       winner: "Stronger Posture",
       tied: "Tied Score",
+      noWinnerNotice:
+        "No overall winner declared because at least one scan is incomplete, provisional, or unscored.",
+      leadBadge: "Lead",
       metricColumn: "Security Control",
       overallGrade: "Letter Grade",
       numericScore: "Audit Score",
@@ -485,8 +490,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       titleHighlight: "dalam Hitungan Detik.",
       subtitle:
         "Penilaian keamanan deterministik 0–100, inspeksi sertifikat & cipher TLS, verifikasi SPF/DMARC/CAA, serta generator konfigurasi perbaikan otomatis untuk 8 stack produksi.",
-      primaryPlaceholder: "Masukkan domain atau URL (mis. github.com)",
-      comparePlaceholder: "Domain kedua untuk dibandingkan (mis. vercel.com)",
+      primaryPlaceholder: "Domain atau URL (mis. github.com)",
+      comparePlaceholder: "Pembanding (mis. vercel.com)",
       scanButton: "Audit Sekarang",
       scanningButton: "Memindai...",
       compareButton: "Bandingkan",
@@ -646,6 +651,9 @@ export const translations: Record<Locale, TranslationDictionary> = {
         "Perbandingan langsung mencakup header HTTP, postur TLS, kebocoran server, keamanan cookie, dan record DNS.",
       winner: "Postur Lebih Kuat",
       tied: "Skor Imbang",
+      noWinnerNotice:
+        "Tidak ada pemenang keseluruhan karena minimal satu pemindaian berstatus tidak lengkap, provisional, atau tanpa skor.",
+      leadBadge: "Unggul",
       metricColumn: "Kontrol Keamanan",
       overallGrade: "Predikat Nilai",
       numericScore: "Skor Audit",

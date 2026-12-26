@@ -14,14 +14,10 @@ import {
   Columns2,
   Globe,
   Loader2,
-  Lock,
   Moon,
   Search,
   Shield,
-  ShieldCheck,
-  Sparkles,
   Sun,
-  Wrench,
 } from "lucide-react";
 import { CompareView } from "@/components/CompareView";
 import { ReportView } from "@/components/ReportView";
@@ -92,7 +88,23 @@ async function fetchSingleTarget(target: string): Promise<ScanReport> {
   return payload.report;
 }
 
-export function ShieldPeekDashboard() {
+export interface ShieldPeekDashboardProps {
+  initialPrimaryReport?: ScanReport | null;
+  initialSecondaryReport?: ScanReport | null;
+  initialError?: string | null;
+  initialUrl?: string;
+  initialCompareUrl?: string;
+  initialReportTab?: "headers" | "tls_dns" | "fixes" | "raw";
+}
+
+export function ShieldPeekDashboard({
+  initialPrimaryReport = null,
+  initialSecondaryReport = null,
+  initialError = null,
+  initialUrl,
+  initialCompareUrl,
+  initialReportTab,
+}: ShieldPeekDashboardProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -107,24 +119,38 @@ export function ShieldPeekDashboard() {
     () => "en"
   );
 
-  const initialParamUrl = searchParams.get("url")?.trim() ?? "";
-  const initialParamCompare = searchParams.get("compare")?.trim() ?? "";
+  const hasInjectedFixture =
+    initialPrimaryReport !== null ||
+    initialSecondaryReport !== null ||
+    initialError !== null;
+
+  const initialParamUrl =
+    initialUrl !== undefined ? initialUrl : (searchParams.get("url")?.trim() ?? "");
+  const initialParamCompare =
+    initialCompareUrl !== undefined
+      ? initialCompareUrl
+      : (searchParams.get("compare")?.trim() ?? "");
 
   const [urlInput, setUrlInput] = useState<string>(() => initialParamUrl);
   const [compareMode, setCompareMode] = useState<boolean>(() =>
-    Boolean(initialParamCompare)
+    Boolean(initialParamCompare || initialSecondaryReport)
   );
   const [compareInput, setCompareInput] = useState<string>(() => initialParamCompare);
 
-  const [loading, setLoading] = useState<boolean>(() => Boolean(initialParamUrl));
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [primaryReport, setPrimaryReport] = useState<ScanReport | null>(null);
-  const [secondaryReport, setSecondaryReport] = useState<ScanReport | null>(null);
+  const [loading, setLoading] = useState<boolean>(
+    () => !hasInjectedFixture && Boolean(initialParamUrl)
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(() => initialError);
+  const [primaryReport, setPrimaryReport] = useState<ScanReport | null>(
+    () => initialPrimaryReport
+  );
+  const [secondaryReport, setSecondaryReport] = useState<ScanReport | null>(
+    () => initialSecondaryReport
+  );
 
-  const initialAutoScanDone = useRef(false);
+  const initialAutoScanDone = useRef(hasInjectedFixture);
   const t = translations[locale];
 
-  // Synchronize external DOM attributes with active theme and locale
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
@@ -195,7 +221,6 @@ export function ShieldPeekDashboard() {
     [router]
   );
 
-  // Auto-run scan when opening a shared URL (/?url=example.com or /?url=a.com&compare=b.com)
   useEffect(() => {
     if (initialAutoScanDone.current || !initialParamUrl) return;
     initialAutoScanDone.current = true;
@@ -277,17 +302,16 @@ export function ShieldPeekDashboard() {
       : "";
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Top Navigation Bar */}
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--bg)" }}>
+      {/* Top Navigation Bar (decorative divider uses --border) */}
       <header
-        className="sticky top-0 z-30 backdrop-blur-md border-b"
+        className="sticky top-0 z-30 border-b"
         style={{
-          backgroundColor:
-            theme === "dark" ? "rgba(9, 13, 22, 0.82)" : "rgba(248, 250, 252, 0.85)",
-          borderColor: "var(--border-subtle)",
+          backgroundColor: "var(--surface)",
+          borderColor: "var(--border)",
         }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
           {/* Brand */}
           <button
             type="button"
@@ -299,101 +323,97 @@ export function ShieldPeekDashboard() {
               setCompareInput("");
               router.replace("/", { scroll: false });
             }}
-            className="flex items-center gap-2.5 text-left cursor-pointer"
+            className="inline-flex min-h-11 items-center gap-2.5 rounded-md px-2 text-left cursor-pointer"
           >
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl"
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border"
               style={{
-                backgroundColor: "var(--accent-blue-soft)",
-                border: "1px solid rgba(59, 130, 246, 0.35)",
-                color: "var(--accent-blue)",
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border)",
+                color: "var(--action)",
               }}
             >
-              <Shield className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold tracking-tight">ShieldPeek</span>
-                <span
-                  className="hidden sm:inline-block rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    color: "var(--text-secondary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  {t.meta.statelessBadge}
-                </span>
-              </div>
-            </div>
+              <Shield className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="text-base font-semibold tracking-tight">ShieldPeek</span>
+            <span
+              className="hidden md:inline-block rounded px-2 py-0.5 text-xs font-medium border"
+              style={{
+                backgroundColor: "var(--bg)",
+                color: "var(--muted)",
+                borderColor: "var(--border)",
+              }}
+            >
+              {t.meta.statelessBadge}
+            </span>
           </button>
 
-          {/* Right Controls: Mode + EN/ID + Dark/Light */}
-          <div className="flex items-center gap-2">
-            {/* Compare Mode Quick Switch */}
+          {/* Right Controls: Mode + EN/ID + Dark/Light (>= 44x44px, --border-strong boundaries) */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setCompareMode((prev) => !prev)}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+              aria-pressed={compareMode}
+              className="hidden md:inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition cursor-pointer border"
               style={{
-                backgroundColor: compareMode
-                  ? "var(--accent-blue-soft)"
-                  : "var(--bg-surface)",
-                color: compareMode ? "var(--accent-blue)" : "var(--text-secondary)",
-                border: "1px solid var(--border-subtle)",
+                backgroundColor: compareMode ? "var(--action)" : "var(--bg)",
+                color: compareMode ? "var(--action-fg)" : "var(--text)",
+                borderColor: compareMode ? "var(--action)" : "var(--border-strong)",
               }}
             >
-              <Columns2 className="h-3.5 w-3.5" />
+              <Columns2 className="h-4 w-4" aria-hidden="true" />
               {compareMode ? t.hero.disableCompare : t.hero.enableCompare}
             </button>
 
-            {/* EN / ID Language Switcher */}
+            {/* EN / ID Segmented Language Control (gap + no overflow-hidden so 4-sided focus ring is unclipped) */}
             <div
-              className="inline-flex items-center rounded-lg p-0.5 text-xs font-semibold"
+              className="inline-flex items-center gap-1 rounded-md border p-0.5"
               style={{
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border-strong)",
               }}
               role="group"
               aria-label="Language switcher"
             >
-              {(["en", "id"] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => handleChangeLocale(lang)}
-                  className="rounded-md px-2.5 py-1 uppercase transition cursor-pointer"
-                  style={{
-                    backgroundColor:
-                      locale === lang ? "var(--accent-blue)" : "transparent",
-                    color: locale === lang ? "#ffffff" : "var(--text-secondary)",
-                  }}
-                >
-                  {lang}
-                </button>
-              ))}
+              {(["en", "id"] as const).map((lang) => {
+                const active = locale === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleChangeLocale(lang)}
+                    className="relative focus-visible:z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-[5px] px-3 text-xs font-semibold uppercase transition cursor-pointer"
+                    style={{
+                      backgroundColor: active ? "var(--action)" : "transparent",
+                      color: active ? "var(--action-fg)" : "var(--text)",
+                    }}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Light / Dark Mode Toggle */}
             <button
               type="button"
               onClick={handleToggleTheme}
-              aria-label="Toggle color theme"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
+              aria-label={
+                theme === "dark"
+                  ? `Switch to ${t.nav.themeLight} theme`
+                  : `Switch to ${t.nav.themeDark} theme`
+              }
+              className="control-field inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition cursor-pointer"
             >
               {theme === "dark" ? (
                 <>
-                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="hidden sm:inline">{t.nav.themeLight}</span>
                 </>
               ) : (
                 <>
-                  <Moon className="h-3.5 w-3.5 text-slate-700" />
+                  <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="hidden sm:inline">{t.nav.themeDark}</span>
                 </>
               )}
@@ -404,41 +424,30 @@ export function ShieldPeekDashboard() {
 
       {/* Main Content Container */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Hero Section & Scan Bar */}
-        <section className="mx-auto max-w-3xl text-center">
-          <div
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
-            style={{
-              backgroundColor: "var(--accent-blue-soft)",
-              color: "var(--accent-blue)",
-              border: "1px solid rgba(59, 130, 246, 0.25)",
-            }}
+        <section className="mx-auto max-w-3xl">
+          <h1
+            className="text-2xl font-bold tracking-tight sm:text-4xl leading-tight"
+            style={{ color: "var(--text)" }}
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {t.hero.eyebrow}
-          </div>
-
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl leading-tight">
-            {t.hero.titleStart}{" "}
-            <span style={{ color: "var(--accent-blue)" }}>{t.hero.titleHighlight}</span>
+            {t.hero.titleStart} {t.hero.titleHighlight}
           </h1>
 
           <p
-            className="mx-auto mt-3 max-w-2xl text-sm sm:text-base leading-relaxed"
-            style={{ color: "var(--text-secondary)" }}
+            className="mt-2.5 max-w-2xl text-sm sm:text-base leading-relaxed"
+            style={{ color: "var(--muted)" }}
           >
             {t.hero.subtitle}
           </p>
 
-          {/* Scan Form Card */}
+          {/* Scan Form Panel */}
           <form
             onSubmit={handleSubmit}
-            className="mt-7 surface-card rounded-2xl p-3 sm:p-4 shadow-lg text-left"
+            className="mt-6 surface-panel rounded-lg p-4 sm:p-5"
           >
-            <div className="mb-2.5 flex items-center justify-between px-1">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <span
-                className="text-xs font-medium"
-                style={{ color: "var(--text-secondary)" }}
+                className="text-xs font-semibold uppercase tracking-wide"
+                style={{ color: "var(--muted)" }}
               >
                 {compareMode ? t.nav.compareMode : t.nav.singleScan}
               </span>
@@ -446,25 +455,26 @@ export function ShieldPeekDashboard() {
               <button
                 type="button"
                 onClick={() => setCompareMode((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer"
+                aria-pressed={compareMode}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer border"
                 style={{
-                  backgroundColor: compareMode
-                    ? "var(--accent-blue-soft)"
-                    : "var(--bg-elevated)",
-                  color: compareMode ? "var(--accent-blue)" : "var(--text-secondary)",
+                  backgroundColor: compareMode ? "var(--action)" : "var(--bg)",
+                  color: compareMode ? "var(--action-fg)" : "var(--text)",
+                  borderColor: compareMode ? "var(--action)" : "var(--border-strong)",
                 }}
               >
-                <ArrowLeftRight className="h-3.5 w-3.5" />
+                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
                 {compareMode ? t.hero.disableCompare : t.hero.enableCompare}
               </button>
             </div>
 
             <div className="flex flex-col gap-2.5 sm:flex-row">
-              {/* Primary Domain Input */}
-              <div className="relative flex-1">
+              {/* Primary Domain Input (--border-strong boundary) */}
+              <div className="relative flex-1 min-w-0">
                 <Globe
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                  style={{ color: "var(--text-muted)" }}
+                  style={{ color: "var(--muted)" }}
+                  aria-hidden="true"
                 />
                 <input
                   type="text"
@@ -473,21 +483,17 @@ export function ShieldPeekDashboard() {
                   placeholder={t.hero.primaryPlaceholder}
                   aria-label={t.hero.primaryPlaceholder}
                   required
-                  className="w-full rounded-xl py-3 pl-10 pr-3.5 text-sm font-mono outline-none transition"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    border: "1px solid var(--border-strong)",
-                    color: "var(--text-primary)",
-                  }}
+                  className="control-field w-full min-h-11 rounded-md py-2.5 pl-10 pr-3.5 text-sm font-code transition"
                 />
               </div>
 
-              {/* Optional Compare Domain Input */}
+              {/* Optional Compare Domain Input (--border-strong boundary) */}
               {compareMode && (
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                   <Columns2
                     className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                    style={{ color: "var(--text-muted)" }}
+                    style={{ color: "var(--muted)" }}
+                    aria-hidden="true"
                   />
                   <input
                     type="text"
@@ -496,12 +502,7 @@ export function ShieldPeekDashboard() {
                     placeholder={t.hero.comparePlaceholder}
                     aria-label={t.hero.comparePlaceholder}
                     required={compareMode}
-                    className="w-full rounded-xl py-3 pl-10 pr-3.5 text-sm font-mono outline-none transition"
-                    style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      border: "1px solid var(--border-strong)",
-                      color: "var(--text-primary)",
-                    }}
+                    className="control-field w-full min-h-11 rounded-md py-2.5 pl-10 pr-3.5 text-sm font-code transition"
                   />
                 </div>
               )}
@@ -510,38 +511,34 @@ export function ShieldPeekDashboard() {
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white transition disabled:opacity-60 cursor-pointer shrink-0"
-                style={{ backgroundColor: "var(--accent-blue)" }}
+                className="btn-action inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold transition disabled:opacity-60 cursor-pointer shrink-0"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     {t.hero.scanningButton}
                   </>
                 ) : (
                   <>
-                    <Search className="h-4 w-4" />
+                    <Search className="h-4 w-4" aria-hidden="true" />
                     {compareMode ? t.hero.compareButton : t.hero.scanButton}
                   </>
                 )}
               </button>
             </div>
 
-            {/* Quick 1-Click Examples */}
-            <div className="mt-3 flex flex-wrap items-center gap-2 px-1 text-xs">
-              <span style={{ color: "var(--text-muted)" }}>{t.hero.quickExamples}</span>
+            {/* Quick 1-Click Examples (--border-strong boundaries, >= 44px touch height) */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-medium" style={{ color: "var(--muted)" }}>
+                {t.hero.quickExamples}
+              </span>
               {QUICK_EXAMPLES.map((domain) => (
                 <button
                   key={domain}
                   type="button"
                   disabled={loading}
                   onClick={() => handleQuickExample(domain)}
-                  className="rounded-lg px-2.5 py-1 font-mono text-xs transition hover:opacity-90 cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    border: "1px solid var(--border-subtle)",
-                    color: "var(--text-secondary)",
-                  }}
+                  className="control-field inline-flex min-h-11 items-center rounded-md px-3.5 font-code text-xs transition cursor-pointer"
                 >
                   {domain}
                 </button>
@@ -550,13 +547,14 @@ export function ShieldPeekDashboard() {
                 type="button"
                 disabled={loading}
                 onClick={handleQuickCompareExample}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs transition hover:opacity-90 cursor-pointer"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 font-code text-xs font-medium transition cursor-pointer border"
                 style={{
-                  backgroundColor: "var(--accent-blue-soft)",
-                  color: "var(--accent-blue)",
+                  backgroundColor: "var(--bg)",
+                  borderColor: "var(--action)",
+                  color: "var(--action)",
                 }}
               >
-                <ArrowLeftRight className="h-3 w-3" />
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 github.com vs vercel.com
               </button>
             </div>
@@ -566,39 +564,46 @@ export function ShieldPeekDashboard() {
         {/* Error Alert */}
         {errorMessage && (
           <div
-            className="mx-auto mt-8 max-w-3xl rounded-2xl p-4 flex items-start gap-3"
+            className="mx-auto mt-6 max-w-3xl surface-panel rounded-lg p-4 flex items-start gap-3 border-l-4"
             style={{
-              backgroundColor: "var(--accent-rose-soft)",
-              border: "1px solid rgba(239, 68, 68, 0.35)",
-              color: "var(--accent-rose)",
+              borderLeftColor: "var(--danger)",
             }}
             role="alert"
           >
-            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm">
-              <div className="font-semibold">{t.errors.scanFailed}</div>
-              <div className="mt-0.5 opacity-90">{errorMessage}</div>
+            <AlertCircle
+              className="h-5 w-5 shrink-0 mt-0.5"
+              style={{ color: "var(--danger)" }}
+              aria-hidden="true"
+            />
+            <div className="text-xs sm:text-sm min-w-0">
+              <div className="font-semibold" style={{ color: "var(--danger)" }}>
+                {t.errors.scanFailed}
+              </div>
+              <div className="mt-1 break-words" style={{ color: "var(--text)" }}>
+                {errorMessage}
+              </div>
             </div>
           </div>
         )}
 
         {/* Loading State Skeleton */}
         {loading && (
-          <div className="mt-10 space-y-4 animate-pulse">
-            <div className="surface-card rounded-2xl p-6 h-44" />
-            <div className="surface-card rounded-2xl p-6 h-72" />
+          <div className="mt-8 space-y-4 animate-pulse" aria-busy="true">
+            <div className="surface-panel rounded-lg p-6 h-40" />
+            <div className="surface-panel rounded-lg p-6 h-72" />
           </div>
         )}
 
-        {/* Active Scan Results (Single or Side-by-Side Compare) */}
+        {/* Active Scan Results */}
         {!loading && primaryReport && (
-          <div className="mt-10">
+          <div className="mt-8">
             {secondaryReport ? (
               <CompareView
                 reportA={primaryReport}
                 reportB={secondaryReport}
                 locale={locale}
                 shareUrl={currentShareUrl}
+                defaultTab={initialReportTab}
               />
             ) : (
               <ReportView
@@ -606,80 +611,68 @@ export function ShieldPeekDashboard() {
                 report={primaryReport}
                 locale={locale}
                 shareUrl={currentShareUrl}
+                defaultTab={initialReportTab}
               />
             )}
           </div>
         )}
 
-        {/* Initial Feature Grid when no scan has been run yet */}
+        {/* Clean Audit Scope Overview */}
         {!loading && !primaryReport && !errorMessage && (
-          <section className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section
+            aria-label="Audit scope"
+            className="mx-auto mt-10 max-w-3xl surface-panel rounded-lg divide-y"
+            style={{ borderColor: "var(--border)" }}
+          >
             {[
               {
-                icon: ShieldCheck,
                 title: t.features.headersTitle,
                 desc: t.features.headersDesc,
-                accent: "var(--accent-blue)",
               },
               {
-                icon: Lock,
                 title: t.features.tlsTitle,
                 desc: t.features.tlsDesc,
-                accent: "var(--accent-emerald)",
               },
               {
-                icon: Globe,
                 title: t.features.dnsTitle,
                 desc: t.features.dnsDesc,
-                accent: "var(--accent-blue)",
               },
               {
-                icon: Wrench,
                 title: t.features.fixesTitle,
                 desc: t.features.fixesDesc,
-                accent: "var(--accent-emerald)",
               },
-            ].map((feat) => {
-              const Icon = feat.icon;
-              return (
-                <div key={feat.title} className="surface-card rounded-2xl p-5 space-y-2.5">
-                  <div
-                    className="flex h-9 w-9 items-center justify-center rounded-xl"
-                    style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      color: feat.accent,
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <h2 className="text-sm font-bold">{feat.title}</h2>
-                  <p
-                    className="text-xs leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {feat.desc}
-                  </p>
-                </div>
-              );
-            })}
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="p-4 sm:p-5 grid gap-1.5 sm:grid-cols-3 sm:gap-4"
+                style={{ borderColor: "var(--border)" }}
+              >
+                <h2 className="text-sm font-semibold" style={{ color: "var(--text)" }}>
+                  {item.title}
+                </h2>
+                <p
+                  className="text-xs sm:text-sm leading-relaxed sm:col-span-2"
+                  style={{ color: "var(--muted)" }}
+                >
+                  {item.desc}
+                </p>
+              </div>
+            ))}
           </section>
         )}
       </main>
 
       {/* Footer */}
       <footer
-        className="mt-12 border-t py-6 text-center text-xs"
+        className="mt-12 border-t py-6 text-xs"
         style={{
-          borderColor: "var(--border-subtle)",
-          color: "var(--text-muted)",
+          backgroundColor: "var(--surface)",
+          borderColor: "var(--border)",
+          color: "var(--muted)",
         }}
       >
-        <div className="mx-auto max-w-6xl px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-blue-400" />
-            <span>{t.footer.builtWith}</span>
-          </div>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div>{t.footer.builtWith}</div>
           <div>{t.footer.privacyNote}</div>
         </div>
       </footer>
