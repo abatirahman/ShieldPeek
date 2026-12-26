@@ -1,62 +1,111 @@
+<div align="center">
+
 # ShieldPeek
 
-**Stateless, Zero-Database Web Security Header, SSL/TLS & DNS Auditor** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4**, and **Node.js Runtime (`node:http`, `node:https`, `node:tls` & `node:dns/promises`)**.
+**Live HTTP Security Header, TLS/SSL & DNS Auditor with Safe-Rollout Remediation**
+
+[[https://img.shields.io/badge/Live_Demo-shieldpeek.vercel.app-4F2BD9?style=flat-square]](https://shieldpeek.vercel.app)
+[[https://img.shields.io/badge/Next.js-16.5-1B1B3A?style=flat-square&logo=next.js&logoColor=white]](https://nextjs.org/)
+[[https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white]](https://www.typescriptlang.org/)
+[[https://img.shields.io/badge/Vitest-59_Passing-15803D?style=flat-square&logo=vitest&logoColor=white]](https://vitest.dev/)
+[[https://img.shields.io/badge/License-MIT-FFC93C?style=flat-square]](LICENSE)
+
+<br />
+
+<img width="2688" height="1512" alt="shieldpeek" src="https://github.com/user-attachments/assets/b5b7694a-9cae-4531-b597-f98edc685f11" />
+
+
+[Try Live App](https://shieldpeek.vercel.app) · [Scoring Methodology](https://shieldpeek.vercel.app/methodology) · [Privacy](https://shieldpeek.vercel.app/privacy) · [Report an Issue](https://github.com/abatirahman/ShieldPeek/issues)
+
+</div>
+
+---
+
+## Overview
+
+**ShieldPeek** is a fast web security auditing tool built using Next.js 16. Enter any public domain—or compare two domains side-by-side—to instantly check HTTP security headers, cookie flags, TLS/SSL handshakes, and DNS anti-spoofing records. You can then generate remediation configurations ready for copy-pasting, tailored to your specific technology stack, all without disrupting your production environment.
+
+---
+
+## What ShieldPeek Audits
+
+| Layer | Checks Included |
+| :--- | :--- |
+| **HTTP Security Headers** | 8 core controls (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, `CORP`) + server version leakage (`Server`, `X-Powered-By`, etc.) |
+| **Cookie Security** | `Secure`, `HttpOnly`, and `SameSite` flag analysis on `Set-Cookie` headers, with smart exemptions for JS-readable anti-CSRF tokens (`XSRF-TOKEN`, `CSRF-TOKEN`, etc.) and masked values in exports |
+| **TLS / SSL Handshake** | Live Node.js TLS socket inspection: protocol version (`TLSv1.3` / `TLSv1.2`), cipher suite, issuer, certificate validity countdown, and HTTP-to-HTTPS enforcement |
+| **DNS Anti-Spoofing** | Live lookups for **CAA**, **SPF (`TXT`)**, and **DMARC (`_dmarc`)** records |
+| **8-Stack Smart Fixes** | Copy-paste snippets for **Nginx, Apache, Next.js, Vercel, Laravel, Express (Helmet), Cloudflare, and Caddy**—defaulting safely to `Content-Security-Policy-Report-Only` (without `upgrade-insecure-requests`) and staged HSTS rollout (`max-age=86400`), with explicit opt-ins and warnings for enforcing CSP, `includeSubDomains`, and `preload` |
+
+---
 
 ## Security & Architecture Highlights
 
-- **Strict Anti-SSRF & DNS-Rebinding Defense (`src/lib/security/ssrf.ts` & `src/lib/audit/scanner.ts`)**:
-  - Allows only `http:` (port `80`) and `https:` (port `443`); rejects embedded credentials, localhost, and internal domains.
-  - Blocks private, loopback, link-local / cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), `0.0.0.0/8`, TEST-NET, multicast, reserved IPv4, and all non-Global-Unicast IPv6 ranges (including IPv4-mapped `::ffff:0:0/96`, 6to4 `2002::/16`, NAT64 `64:ff9b::/96` & `64:ff9b:1::/48`, Teredo, ORCHIDv2, ULA, and link-local).
-  - Prevents TOCTOU DNS rebinding by connecting directly to the validated IP via a custom `lookup` callback (supporting Node's `options.all = true`) on `node:http`, `node:https`, and `node:tls` while preserving `Host` and TLS SNI (`servername`), with `agent: false` (zero pooled socket reuse across validated targets).
-  - Enforces per-hop (`5s`) and total (`8s`) timeouts, max `5` redirects (re-validating DNS + IP pinning on every hop), `32 KB` max response header size, and `16 KB` max body read truncation.
-- **Honest Completeness & Scoring (`src/lib/audit/scoring.ts`)**:
-  - Distinguishes `"fail"` from `"unchecked"` (`Could not check`).
-  - Withholds both score and grade (`Unscored`) when the main HTTP response times out, hits a WAF/bot challenge, is rate-limited (`429`), or returns a `5xx` server error.
-  - Marks results `Incomplete` (withholding any letter grade) when a secondary check (`TLS`, `port-80 HTTP→HTTPS probe`, or `DNS`) times out, and labels the score `Provisional` (noting up to `10` points could still be deducted) if the port-80 probe could not be checked.
+- **DNS-Pinned Transport & Anti-SSRF:** Uses custom `node:http`, `node:https`, and `node:tls` lookups to pin resolved IPs per request and block private/loopback/link-local IPv4 & IPv6 ranges (including across redirect hops) to prevent DNS rebinding and SSRF.
+- **Real-Time SSE Streaming:** `GET /api/scan/stream` shares identical validation, audit execution, and rate limiting with `POST /api/scan`, streaming real scan stages and aborting sockets immediately on client disconnect.
+- **Per-Request Nonce CSP (`A+ 100/100` Self-Posture):** Enforces a cryptographic per-request nonce CSP via Next.js 16 `src/proxy.ts` (`'strict-dynamic'`, no `'unsafe-inline'` or `'unsafe-eval'` for scripts in production) alongside strict security headers.
+- **Export & Share Safely:** Export audit reports as **Markdown (`.md`)** or **JSON (`.json`)** with cookie values redacted, and share `/?url=...` links as pre-fill only (never auto-scanning, with `noindex` metadata).
+
+---
+
+## Data Transparency & Privacy
+
+ShieldPeek is designed to minimize data retention:
+
+- **No Scan History Database:** Audit results are computed on demand and never persisted to a database.
+- **No Analytics or Tracking Scripts:** Zero third-party trackers or marketing pixels.
+- **Privacy-Preserving Rate Limiting:** Production rate limiting uses Upstash Redis with a **60-second TTL** keyed by a truncated **HMAC-SHA256 hash** of the client IP (`shieldpeek:rl:<hmac>:<window>`)—raw IP addresses are never stored in Redis.
+- **Minimal Browser Storage:** `localStorage` stores only your language preference (`shieldpeek_locale`).
+
+> **Scope & Limitations:** A high ShieldPeek score confirms strong HTTP/TLS/DNS hardening—it does **not** guarantee a site is free from application-level vulnerabilities (such as SQLi, IDOR, auth flaws, or business-logic bugs). See [`/methodology`](https://shieldpeek.vercel.app/methodology) for full scoring weights and limitations.
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16.5 (App Router, Turbopack, `proxy.ts`) + React 19 + TypeScript
+- **Styling & Motion:** Tailwind CSS v4, `motion/react` (with `reducedMotion="user"`), self-hosted Plus Jakarta Sans & IBM Plex Mono
+- **Rate Limiting:** Upstash Redis (REST API) with fail-closed production guard
+- **Testing:** Vitest (`59` unit tests across scoring, SSRF, smart fixes, TLD helpers, SSE client, and rate-limit hashing)
 
 ---
 
 ## Local Development
 
-In `development` (`NODE_ENV !== "production"`), ShieldPeek uses a bounded in-memory sliding-window rate limiter automatically:
+### Prerequisites
+- Node.js `20+`
+- npm `10+`
+
+### Setup
 
 ```bash
+git clone [https://github.com/abatirahman/ShieldPeek.git](https://github.com/abatirahman/ShieldPeek.git)
+cd ShieldPeek
 npm install
+```
+
+Create a `.env.local` file (optional in `next dev`, required for production `next start`):
+
+```env
+UPSTASH_REDIS_REST_URL="[https://your-instance.upstash.io](https://your-instance.upstash.io)"
+UPSTASH_REDIS_REST_TOKEN="your-upstash-rest-token"
+RATE_LIMIT_SALT="your-random-32-byte-hex-secret"
+NEXT_PUBLIC_SITE_URL="http://localhost:3000"
+```
+
+Generate a strong `RATE_LIMIT_SALT`:
+
+```bash
+openssl rand -hex 32
+```
+
+Run locally:
+
+```bash
 npm run dev
 ```
 
-Open `http://localhost:3000`.
-
----
-
-## Production Rate-Limiting Setup (Required)
-
-In `production` (`NODE_ENV === "production"`), ShieldPeek **never silently falls back to per-instance memory** for rate limiting. If shared Upstash Redis / Vercel KV variables are missing or the Redis store fails/times out, ShieldPeek logs a `CRITICAL` error to `stderr` and **fails closed with `HTTP 503 Service Unavailable`** (`RATE_LIMIT_UNAVAILABLE`).
-
-### 1. Provision Shared Redis / KV Store (Vercel Serverless)
-
-1. In your **Vercel Dashboard**, open your project → **Storage** (or **Marketplace** → **Upstash → Upstash for Redis**) and create/connect a Redis database, **or** create a free Redis database at `https://console.upstash.com`.
-2. Configure the REST environment variables on your production deployment (Vercel Marketplace sets these automatically when linked):
-
-```bash
-UPSTASH_REDIS_REST_URL="https://<your-endpoint>.upstash.io"
-UPSTASH_REDIS_REST_TOKEN="<your-rest-token>"
-```
-
-*(Legacy Vercel KV aliases `KV_REST_API_URL` and `KV_REST_API_TOKEN` are also supported automatically.)*
-
-### 2. Trusted Client IP Configuration
-
-- **On Vercel (`VERCEL=1` set automatically by Vercel):** ShieldPeek trusts **only** `x-vercel-forwarded-for` (and Vercel's `x-real-ip`), which Vercel Edge overwrites and strips from client requests. Untrusted `x-forwarded-for` headers are ignored.
-- **Self-Hosted Node.js / Docker behind a Reverse Proxy (Nginx / Cloudflare):** Set `TRUST_PROXY="1"` and `TRUSTED_IP_HEADER` to the exact header overwritten by your reverse proxy (for example `TRUSTED_IP_HEADER="cf-connecting-ip"` or `TRUSTED_IP_HEADER="x-real-ip"`), alongside `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
-
-### 3. Optional Defense-in-Depth: Vercel Firewall (WAF)
-
-In **Vercel Dashboard → Firewall → Configure → Add Rule**, add an edge Rate Limiting rule matching Path `/api/scan` (starts with) to throttle abusive bursts at the CDN edge before serverless function execution.
-
----
-
-## Verification
+### Verification Commands
 
 ```bash
 npm run lint
@@ -64,3 +113,11 @@ npx tsc --noEmit
 npm test
 npm run build
 ```
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
+
+Built by **Ikhwanul Fahmy** ([@abatirahman](https://github.com/abatirahman)).
