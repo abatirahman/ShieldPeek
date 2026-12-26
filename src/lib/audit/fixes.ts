@@ -1,3 +1,4 @@
+import { toReportOnlyCsp } from "@/lib/audit/scoring";
 import type { CoreHeaderKey, FixSnippet, FixStackId, HeaderAuditItem } from "@/lib/audit/types";
 
 export const FIX_STACK_ORDER: FixStackId[] = [
@@ -11,6 +12,63 @@ export const FIX_STACK_ORDER: FixStackId[] = [
   "caddy",
 ];
 
+export interface SmartFixOptions {
+  cspMode?: "report-only" | "enforce";
+  hstsIncludeSubDomains?: boolean;
+  hstsPreload?: boolean;
+}
+
+function resolveOptions(options?: SmartFixOptions): Required<SmartFixOptions> {
+  const hstsPreload = Boolean(options?.hstsPreload);
+  return {
+    cspMode: options?.cspMode === "enforce" ? "enforce" : "report-only",
+    hstsIncludeSubDomains: hstsPreload || Boolean(options?.hstsIncludeSubDomains),
+    hstsPreload,
+  };
+}
+
+function resolveHeaderOutput(
+  item: HeaderAuditItem,
+  opts: Required<SmartFixOptions>
+): { headerName: string; value: string } {
+  if (item.key === "content-security-policy") {
+    if (opts.cspMode === "report-only") {
+      return {
+        headerName: "Content-Security-Policy-Report-Only",
+        value: toReportOnlyCsp(item.recommendedValue),
+      };
+    }
+    return {
+      headerName: "Content-Security-Policy",
+      value: item.recommendedValue,
+    };
+  }
+
+  if (item.key === "strict-transport-security") {
+    if (opts.hstsPreload) {
+      return {
+        headerName: item.headerName,
+        value: "max-age=63072000; includeSubDomains; preload",
+      };
+    }
+    if (opts.hstsIncludeSubDomains) {
+      return {
+        headerName: item.headerName,
+        value: "max-age=86400; includeSubDomains",
+      };
+    }
+    return {
+      headerName: item.headerName,
+      value: "max-age=86400",
+    };
+  }
+
+  return {
+    headerName: item.headerName,
+    value: item.recommendedValue,
+  };
+}
+
 function escapeDoubleQuotes(val: string): string {
   return val.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
@@ -19,10 +77,16 @@ function escapeSingleQuotes(val: string): string {
   return val.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-function buildHelmetBlock(item: HeaderAuditItem): string | null {
+function buildHelmetBlock(
+  item: HeaderAuditItem,
+  opts: Required<SmartFixOptions>
+): string | null {
+  const hstsMaxAge = opts.hstsPreload ? 63072000 : 86400;
+  const isReportOnly = opts.cspMode === "report-only";
+
   const map: Partial<Record<CoreHeaderKey, string>> = {
-    "strict-transport-security": `  // Hardens: Strict-Transport-Security\n  strictTransportSecurity: {\n    maxAge: 63072000,\n    includeSubDomains: true,\n    preload: true,\n  },`,
-    "content-security-policy": `  // Hardens: Content-Security-Policy (Tip: set reportOnly: true first to test via Content-Security-Policy-Report-Only)\n  contentSecurityPolicy: {\n    reportOnly: false,\n    directives: {\n      defaultSrc: ["'self'"],\n      scriptSrc: ["'self'"],\n      styleSrc: ["'self'", "'unsafe-inline'"],\n      imgSrc: ["'self'", "data:", "https:"],\n      objectSrc: ["'none'"],\n      baseUri: ["'self'"],\n      frameAncestors: ["'none'"],\n    },\n  },`,
+    "strict-transport-security": `  // Rollout HSTS (increase maxAge gradually: 86400 -> 604800 -> 31536000 -> 63072000)\n  strictTransportSecurity: {\n    maxAge: ${hstsMaxAge},\n    includeSubDomains: ${opts.hstsIncludeSubDomains},\n    preload: ${opts.hstsPreload},\n  },`,
+    "content-security-policy": `  // ${isReportOnly ? "Report-Only mode (safe rollout — monitors violations without blocking)" : "ENFORCING mode (blocks violating scripts/styles immediately)"}\n  contentSecurityPolicy: {\n    reportOnly: ${isReportOnly},\n    directives: {\n      defaultSrc: ["'self'"],\n      scriptSrc: ["'self'"],\n      styleSrc: ["'self'", "'unsafe-inline'"],\n      imgSrc: ["'self'", "data:", "https:"],\n      fontSrc: ["'self'"],\n      objectSrc: ["'none'"],\n      baseUri: ["'self'"],\n      frameAncestors: ["'none'"],${isReportOnly ? "" : "\n      upgradeInsecureRequests: [],"}\n    },\n  },`,
     "x-frame-options": `  // Hardens: X-Frame-Options\n  frameguard: { action: "deny" },`,
     "x-content-type-options": `  // Hardens: X-Content-Type-Options\n  xContentTypeOptions: true,`,
     "referrer-policy": `  // Hardens: Referrer-Policy\n  referrerPolicy: { policy: "strict-origin-when-cross-origin" },`,
@@ -36,13 +100,23 @@ function buildHelmetBlock(item: HeaderAuditItem): string | null {
 /**
  * Generates ready-to-paste remediation configs across 8 production stacks
  * STRICTLY for headers whose audit status is "fail" or "warn" (omitting "pass" and "unchecked" headers).
- * When CSP needs remediation, recommends staging with Content-Security-Policy-Report-Only first.
+ *
+ * Safe rollout defaults:
+ * - Emits `Content-Security-Policy-Report-Only` (without `upgrade-insecure-requests`) by default.
+ * - Defaults `Strict-Transport-Security` to `max-age=86400` without `includeSubDomains` or `preload`.
  */
-export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackId, FixSnippet> {
+export function generateSmartFixes(
+  headers: HeaderAuditItem[],
+  options?: SmartFixOptions
+): Record<FixStackId, FixSnippet> {
+  const opts = resolveOptions(options);
   const actionable = headers.filter((h) => h.status === "fail" || h.status === "warn");
   const allUnchecked = headers.length > 0 && headers.every((h) => h.status === "unchecked");
-  const targetedHeaders = actionable.map((h) => h.headerName);
   const includesCsp = actionable.some((h) => h.key === "content-security-policy");
+  const includesHsts = actionable.some((h) => h.key === "strict-transport-security");
+
+  const resolvedPairs = actionable.map((h) => resolveHeaderOutput(h, opts));
+  const targetedHeaders = resolvedPairs.map((p) => p.headerName);
 
   if (actionable.length === 0) {
     const cleanMsg = allUnchecked
@@ -117,40 +191,50 @@ export function generateSmartFixes(headers: HeaderAuditItem[]): Record<FixStackI
     };
   }
 
-  const cspRolloutHashComment = includesCsp
-    ? "# Rollout tip: Test CSP as Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy"
-    : null;
-  const cspRolloutSlashComment = includesCsp
-    ? "// Rollout tip: Test CSP as Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy"
-    : null;
+  const rolloutNotes: string[] = [];
+  if (includesCsp) {
+    rolloutNotes.push(
+      opts.cspMode === "report-only"
+        ? "CSP is in Report-Only mode (monitors violations without blocking)."
+        : "WARNING: CSP is in ENFORCING mode (blocks violating resources immediately)."
+    );
+  }
+  if (includesHsts && !opts.hstsPreload) {
+    rolloutNotes.push(
+      "HSTS starts at max-age=86400 (1 day; rescans still warn until max-age >= 31536000). Raise gradually: 86400 -> 604800 -> 31536000 -> 63072000."
+    );
+  }
+
+  const hashComments = rolloutNotes.map((n) => `# ${n}`);
+  const slashComments = rolloutNotes.map((n) => `// ${n}`);
 
   // 1. Nginx
   const nginxLines = [
     "# Add inside your server { ... } block",
-    ...(cspRolloutHashComment ? [cspRolloutHashComment] : []),
-    ...actionable.map(
-      (h) => `add_header ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}" always;`
+    ...hashComments,
+    ...resolvedPairs.map(
+      (p) => `add_header ${p.headerName} "${escapeDoubleQuotes(p.value)}" always;`
     ),
   ];
 
   // 2. Apache (.htaccess)
   const apacheLines = [
     "<IfModule mod_headers.c>",
-    ...(cspRolloutHashComment ? [`  ${cspRolloutHashComment}`] : []),
-    ...actionable.map(
-      (h) => `  Header always set ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}"`
+    ...hashComments.map((c) => `  ${c}`),
+    ...resolvedPairs.map(
+      (p) => `  Header always set ${p.headerName} "${escapeDoubleQuotes(p.value)}"`
     ),
     "</IfModule>",
   ];
 
   // 3. Next.js (next.config.ts)
-  const nextHeaderEntries = actionable
+  const nextHeaderEntries = resolvedPairs
     .map(
-      (h) =>
-        `          {\n            key: "${h.headerName}",\n            value: "${escapeDoubleQuotes(h.recommendedValue)}",\n          },`
+      (p) =>
+        `          {\n            key: "${p.headerName}",\n            value: "${escapeDoubleQuotes(p.value)}",\n          },`
     )
     .join("\n");
-  const nextjsCode = `${cspRolloutSlashComment ? `${cspRolloutSlashComment}\n` : ""}import type { NextConfig } from "next";
+  const nextjsCode = `${slashComments.length > 0 ? `${slashComments.join("\n")}\n` : ""}import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   async headers() {
@@ -169,18 +253,13 @@ export default nextConfig;`;
 
   // 4. Vercel (vercel.json)
   const vercelJsonObj: Record<string, unknown> = {
-    ...(includesCsp
-      ? {
-          _cspRolloutNote:
-            "Test CSP using Content-Security-Policy-Report-Only first before enforcing Content-Security-Policy.",
-        }
-      : {}),
+    ...(rolloutNotes.length > 0 ? { _rolloutNote: rolloutNotes.join(" ") } : {}),
     headers: [
       {
         source: "/(.*)",
-        headers: actionable.map((h) => ({
-          key: h.headerName,
-          value: h.recommendedValue,
+        headers: resolvedPairs.map((p) => ({
+          key: p.headerName,
+          value: p.value,
         })),
       },
     ],
@@ -188,10 +267,10 @@ export default nextConfig;`;
   const vercelCode = JSON.stringify(vercelJsonObj, null, 2);
 
   // 5. Laravel Middleware
-  const laravelSetters = actionable
+  const laravelSetters = resolvedPairs
     .map(
-      (h) =>
-        `        $response->headers->set('${h.headerName}', '${escapeSingleQuotes(h.recommendedValue)}');`
+      (p) =>
+        `        $response->headers->set('${p.headerName}', '${escapeSingleQuotes(p.value)}');`
     )
     .join("\n");
   const laravelCode = `<?php
@@ -209,7 +288,7 @@ class SecurityHeaders
         /** @var Response $response */
         $response = $next($request);
 
-${cspRolloutSlashComment ? `        ${cspRolloutSlashComment}\n` : ""}${laravelSetters}
+${slashComments.length > 0 ? `${slashComments.map((c) => `        ${c}`).join("\n")}\n` : ""}${laravelSetters}
 
         return $response;
     }
@@ -217,7 +296,7 @@ ${cspRolloutSlashComment ? `        ${cspRolloutSlashComment}\n` : ""}${laravelS
 
   // 6. Express (Helmet)
   const helmetBlocks = actionable
-    .map((h) => buildHelmetBlock(h))
+    .map((h) => buildHelmetBlock(h, opts))
     .filter((b): b is string => b !== null);
   const permissionsItem = actionable.find((h) => h.key === "permissions-policy");
 
@@ -243,13 +322,13 @@ ${cspRolloutSlashComment ? `        ${cspRolloutSlashComment}\n` : ""}${laravelS
   const expressCode = expressParts.join("\n");
 
   // 7. Cloudflare (Workers / Transform Rule Header Patch)
-  const cfSetters = actionable
+  const cfSetters = resolvedPairs
     .map(
-      (h) =>
-        `    headers.set("${h.headerName}", "${escapeDoubleQuotes(h.recommendedValue)}");`
+      (p) =>
+        `    headers.set("${p.headerName}", "${escapeDoubleQuotes(p.value)}");`
     )
     .join("\n");
-  const cloudflareCode = `${cspRolloutSlashComment ? `${cspRolloutSlashComment}\n` : ""}export default {
+  const cloudflareCode = `${slashComments.length > 0 ? `${slashComments.join("\n")}\n` : ""}export default {
   async fetch(request, env) {
     const response = await fetch(request);
     const headers = new Headers(response.headers);
@@ -268,9 +347,9 @@ ${cfSetters}
   const caddyLines = [
     "example.com {",
     "  header {",
-    ...(cspRolloutHashComment ? [`    ${cspRolloutHashComment}`] : []),
-    ...actionable.map(
-      (h) => `    ${h.headerName} "${escapeDoubleQuotes(h.recommendedValue)}"`
+    ...hashComments.map((c) => `    ${c}`),
+    ...resolvedPairs.map(
+      (p) => `    ${p.headerName} "${escapeDoubleQuotes(p.value)}"`
     ),
     "  }",
     "}",

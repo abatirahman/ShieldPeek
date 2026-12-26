@@ -7,26 +7,35 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
-  ArrowLeftRight,
-  Columns2,
+  CheckCircle2,
+  ChevronDown,
   Globe,
+  HelpCircle,
   Loader2,
-  Moon,
   Search,
   Shield,
-  Sun,
 } from "lucide-react";
 import { CompareView } from "@/components/CompareView";
-import { ReportView } from "@/components/ReportView";
-import type { ScanReport } from "@/lib/audit/types";
+import { HeroIllustration } from "@/components/HeroIllustration";
+import { CategoryChip, ReportView } from "@/components/ReportView";
+import { StreamAuditError, streamSingleTarget } from "@/lib/audit/sse-client";
+import type { ScanReport, ScanStageEvent, ScanStageId } from "@/lib/audit/types";
+import { applyTldSuffix, QUICK_TLD_SUFFIXES } from "@/lib/config/examples";
 import { translations, type Locale } from "@/lib/i18n/translations";
 
-const QUICK_EXAMPLES = ["github.com", "vercel.com", "cloudflare.com"] as const;
+const STAGE_ORDER: ScanStageId[] = [
+  "dns_validation",
+  "http_headers",
+  "tls_handshake",
+  "dns_records",
+  "complete",
+];
 
-type ThemeMode = "dark" | "light";
+type StageState = "pending" | "running" | "done" | "unchecked";
 
 const prefListeners = new Set<() => void>();
 
@@ -49,15 +58,6 @@ function notifyPrefsChanged(): void {
   }
 }
 
-function readThemeSnapshot(): ThemeMode {
-  try {
-    const saved = localStorage.getItem("shieldpeek_theme");
-    return saved === "light" || saved === "dark" ? saved : "dark";
-  } catch {
-    return "dark";
-  }
-}
-
 function readLocaleSnapshot(): Locale {
   try {
     const saved = localStorage.getItem("shieldpeek_locale");
@@ -67,25 +67,14 @@ function readLocaleSnapshot(): Locale {
   }
 }
 
-async function fetchSingleTarget(target: string): Promise<ScanReport> {
-  const res = await fetch("/api/scan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url: target }),
-  });
-
-  const payload = (await res.json()) as {
-    ok?: boolean;
-    report?: ScanReport;
-    message?: string;
-    error?: string;
+function buildInitialStages(): Record<ScanStageId, StageState> {
+  return {
+    dns_validation: "pending",
+    http_headers: "pending",
+    tls_handshake: "pending",
+    dns_records: "pending",
+    complete: "pending",
   };
-
-  if (!res.ok || !payload.report) {
-    throw new Error(payload.message || `Failed to audit ${target} (HTTP ${res.status})`);
-  }
-
-  return payload.report;
 }
 
 export interface ShieldPeekDashboardProps {
@@ -94,7 +83,6 @@ export interface ShieldPeekDashboardProps {
   initialError?: string | null;
   initialUrl?: string;
   initialCompareUrl?: string;
-  initialReportTab?: "headers" | "tls_dns" | "fixes" | "raw";
 }
 
 export function ShieldPeekDashboard({
@@ -103,27 +91,18 @@ export function ShieldPeekDashboard({
   initialError = null,
   initialUrl,
   initialCompareUrl,
-  initialReportTab,
 }: ShieldPeekDashboardProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const prefersReduced = useReducedMotion();
 
-  const theme = useSyncExternalStore<ThemeMode>(
-    subscribePrefs,
-    readThemeSnapshot,
-    () => "dark"
-  );
   const locale = useSyncExternalStore<Locale>(
     subscribePrefs,
     readLocaleSnapshot,
     () => "en"
   );
 
-  const hasInjectedFixture =
-    initialPrimaryReport !== null ||
-    initialSecondaryReport !== null ||
-    initialError !== null;
-
+  // Shareable URLs pre-fill inputs ONLY — never auto-fire scans on page load.
   const initialParamUrl =
     initialUrl !== undefined ? initialUrl : (searchParams.get("url")?.trim() ?? "");
   const initialParamCompare =
@@ -136,9 +115,13 @@ export function ShieldPeekDashboard({
     Boolean(initialParamCompare || initialSecondaryReport)
   );
   const [compareInput, setCompareInput] = useState<string>(() => initialParamCompare);
+  const [activeInputTarget, setActiveInputTarget] = useState<"primary" | "compare">(
+    "primary"
+  );
 
-  const [loading, setLoading] = useState<boolean>(
-    () => !hasInjectedFixture && Boolean(initialParamUrl)
+  const [loading, setLoading] = useState<boolean>(false);
+  const [stages, setStages] = useState<Record<ScanStageId, StageState>>(
+    buildInitialStages
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(() => initialError);
   const [primaryReport, setPrimaryReport] = useState<ScanReport | null>(
@@ -147,35 +130,56 @@ export function ShieldPeekDashboard({
   const [secondaryReport, setSecondaryReport] = useState<ScanReport | null>(
     () => initialSecondaryReport
   );
+  const [openAccordion, setOpenAccordion] = useState<number | null>(0);
+  const [tldHint, setTldHint] = useState<string | null>(null);
 
-  const initialAutoScanDone = useRef(hasInjectedFixture);
+  const primaryInputRef = useRef<HTMLInputElement | null>(null);
+  const compareInputRef = useRef<HTMLInputElement | null>(null);
+  const activeAbortRef = useRef<AbortController | null>(null);
   const t = translations[locale];
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute("lang", locale);
   }, [locale]);
 
-  const handleToggleTheme = () => {
-    const next: ThemeMode = theme === "dark" ? "light" : "dark";
-    try {
-      localStorage.setItem("shieldpeek_theme", next);
-    } catch {
-      // Ignore storage quota / privacy mode errors
-    }
-    notifyPrefsChanged();
-  };
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort();
+    };
+  }, []);
 
   const handleChangeLocale = (nextLocale: Locale) => {
     try {
       localStorage.setItem("shieldpeek_locale", nextLocale);
     } catch {
-      // Ignore storage quota / privacy mode errors
+      // Ignore storage quota errors
     }
     notifyPrefsChanged();
+  };
+
+  const handleTldClick = (suffix: string) => {
+    const isCompareTarget = compareMode && activeInputTarget === "compare";
+    const currentValue = isCompareTarget ? compareInput : urlInput;
+    const targetRef = isCompareTarget ? compareInputRef : primaryInputRef;
+
+    if (!currentValue.trim()) {
+      if (isCompareTarget) {
+        setCompareInput("");
+      } else {
+        setUrlInput("");
+      }
+      setTldHint(t.hero.tldEmptyHint);
+      targetRef.current?.focus();
+      return;
+    }
+
+    setTldHint(null);
+    if (isCompareTarget) {
+      setCompareInput((prev) => applyTldSuffix(prev, suffix));
+    } else {
+      setUrlInput((prev) => applyTldSuffix(prev, suffix));
+    }
+    targetRef.current?.focus();
   };
 
   const executeAudit = useCallback(
@@ -184,6 +188,10 @@ export function ShieldPeekDashboard({
       const cleanB = compareTarget?.trim() ?? "";
 
       if (!cleanA) return;
+
+      activeAbortRef.current?.abort();
+      const abortController = new AbortController();
+      activeAbortRef.current = abortController;
 
       if (syncUrl) {
         const params = new URLSearchParams();
@@ -194,74 +202,65 @@ export function ShieldPeekDashboard({
         router.replace(`/?${params.toString()}`, { scroll: false });
       }
 
+      setTldHint(null);
       setLoading(true);
       setErrorMessage(null);
+      setStages(buildInitialStages());
+
+      const handleStage = (ev: ScanStageEvent) => {
+        setStages((prev) => ({
+          ...prev,
+          [ev.stage]: ev.state,
+        }));
+      };
 
       try {
         if (cleanB) {
           const [repA, repB] = await Promise.all([
-            fetchSingleTarget(cleanA),
-            fetchSingleTarget(cleanB),
+            streamSingleTarget(cleanA, {
+              onStage: handleStage,
+              signal: abortController.signal,
+            }),
+            streamSingleTarget(cleanB, {
+              signal: abortController.signal,
+            }),
           ]);
           setPrimaryReport(repA);
           setSecondaryReport(repB);
         } else {
-          const repA = await fetchSingleTarget(cleanA);
+          const repA = await streamSingleTarget(cleanA, {
+            onStage: handleStage,
+            signal: abortController.signal,
+          });
           setPrimaryReport(repA);
           setSecondaryReport(null);
         }
       } catch (err) {
-        setErrorMessage(
-          err instanceof Error ? err.message : "Unexpected error during security scan."
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [router]
-  );
-
-  useEffect(() => {
-    if (initialAutoScanDone.current || !initialParamUrl) return;
-    initialAutoScanDone.current = true;
-
-    let cancelled = false;
-    const runInitial = async () => {
-      try {
-        if (initialParamCompare) {
-          const [repA, repB] = await Promise.all([
-            fetchSingleTarget(initialParamUrl),
-            fetchSingleTarget(initialParamCompare),
-          ]);
-          if (!cancelled) {
-            setPrimaryReport(repA);
-            setSecondaryReport(repB);
-          }
-        } else {
-          const repA = await fetchSingleTarget(initialParamUrl);
-          if (!cancelled) {
-            setPrimaryReport(repA);
-            setSecondaryReport(null);
-          }
+        if (err instanceof StreamAuditError && err.code === "CLIENT_ABORTED") {
+          return;
         }
-      } catch (err) {
-        if (!cancelled) {
+        const dict = translations[readLocaleSnapshot()];
+        if (err instanceof StreamAuditError && err.status === 429) {
+          setErrorMessage(
+            `${dict.errors.rateLimitedTitle}: ${err.message || dict.errors.rateLimitedDetail}`
+          );
+        } else if (err instanceof StreamAuditError && err.status === 503) {
+          setErrorMessage(
+            `${dict.errors.serviceUnavailableTitle}: ${err.message || dict.errors.serviceUnavailableDetail}`
+          );
+        } else {
           setErrorMessage(
             err instanceof Error ? err.message : "Unexpected error during security scan."
           );
         }
       } finally {
-        if (!cancelled) {
+        if (activeAbortRef.current === abortController) {
           setLoading(false);
         }
       }
-    };
-
-    void runInitial();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialParamUrl, initialParamCompare]);
+    },
+    [router]
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,20 +270,6 @@ export function ShieldPeekDashboard({
     } else {
       void executeAudit(urlInput, undefined, true);
     }
-  };
-
-  const handleQuickExample = (domain: string) => {
-    setCompareMode(false);
-    setCompareInput("");
-    setUrlInput(domain);
-    void executeAudit(domain, undefined, true);
-  };
-
-  const handleQuickCompareExample = () => {
-    setCompareMode(true);
-    setUrlInput("github.com");
-    setCompareInput("vercel.com");
-    void executeAudit("github.com", "vercel.com", true);
   };
 
   const currentShareUrl =
@@ -301,73 +286,240 @@ export function ShieldPeekDashboard({
         })()
       : "";
 
-  return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--bg)" }}>
-      {/* Top Navigation Bar (decorative divider uses --border) */}
-      <header
-        className="sticky top-0 z-30 border-b"
-        style={{
-          backgroundColor: "var(--surface)",
-          borderColor: "var(--border)",
-        }}
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
-          {/* Brand */}
-          <button
-            type="button"
-            onClick={() => {
-              setPrimaryReport(null);
-              setSecondaryReport(null);
-              setErrorMessage(null);
-              setUrlInput("");
-              setCompareInput("");
-              router.replace("/", { scroll: false });
-            }}
-            className="inline-flex min-h-11 items-center gap-2.5 rounded-md px-2 text-left cursor-pointer"
-          >
-            <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border"
-              style={{
-                backgroundColor: "var(--bg)",
-                borderColor: "var(--border)",
-                color: "var(--action)",
-              }}
-            >
-              <Shield className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="text-base font-semibold tracking-tight">ShieldPeek</span>
-            <span
-              className="hidden md:inline-block rounded px-2 py-0.5 text-xs font-medium border"
-              style={{
-                backgroundColor: "var(--bg)",
-                color: "var(--muted)",
-                borderColor: "var(--border)",
-              }}
-            >
-              {t.meta.statelessBadge}
-            </span>
-          </button>
+  const isCollapsedHero = loading || primaryReport !== null;
 
-          {/* Right Controls: Mode + EN/ID + Dark/Light (>= 44x44px, --border-strong boundaries) */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+  const scanCardContent = (
+    <form
+      onSubmit={handleSubmit}
+      className="surface-panel rounded-2xl p-4 sm:p-6 shadow-md border-[1.5px]"
+      style={{ borderColor: "var(--border-strong)" }}
+    >
+      {/* Single "Single site | Compare" Segmented Control */}
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="inline-flex items-center gap-1 rounded-xl border-[1.5px] p-1"
+          style={{
+            backgroundColor: "var(--bg)",
+            borderColor: "var(--border-strong)",
+          }}
+          role="group"
+          aria-label="Scan mode"
+        >
+          {(
+            [
+              { id: "single", isCompare: false, label: t.hero.singleSiteTab },
+              { id: "compare", isCompare: true, label: t.hero.compareTab },
+            ] as const
+          ).map((mode) => {
+            const active = compareMode === mode.isCompare;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCompareMode(mode.isCompare)}
+                className="relative inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-xs sm:text-sm font-bold transition cursor-pointer"
+                style={{
+                  color: active ? "var(--primary-fg)" : "var(--text)",
+                }}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="scan-mode-pill"
+                    transition={{
+                      type: "spring",
+                      stiffness: 420,
+                      damping: 32,
+                      duration: prefersReduced ? 0 : 0.25,
+                    }}
+                    className="absolute inset-0 rounded-lg"
+                    style={{ backgroundColor: "var(--primary)" }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{mode.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Quick TLD Suffix Helper Buttons (4-column grid under label below 640px, inline row on sm+) */}
+        <div className="flex w-full flex-col gap-1.5 text-xs sm:w-auto sm:flex-row sm:items-center">
+          <span className="font-bold sm:mr-1" style={{ color: "var(--muted)" }}>
+            {t.hero.tldHelperLabel}
+          </span>
+          <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
+            {QUICK_TLD_SUFFIXES.map((suffix) => (
+              <motion.button
+                key={suffix}
+                type="button"
+                whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                disabled={loading}
+                onClick={() => handleTldClick(suffix)}
+                className="btn-surface inline-flex min-h-11 w-full items-center justify-center rounded-xl px-2 sm:w-auto sm:px-3 font-code text-xs font-semibold transition cursor-pointer"
+              >
+                {suffix}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        <div className="relative flex-1 min-w-0">
+          <Globe
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+            style={{ color: "var(--muted)" }}
+            aria-hidden="true"
+          />
+          <input
+            ref={primaryInputRef}
+            type="text"
+            value={urlInput}
+            onFocus={() => setActiveInputTarget("primary")}
+            onChange={(e) => {
+              setUrlInput(e.target.value);
+              if (tldHint) setTldHint(null);
+            }}
+            placeholder={t.hero.primaryPlaceholder}
+            aria-label={t.hero.primaryPlaceholder}
+            required
+            className="control-field w-full min-h-12 rounded-xl py-2.5 pl-10 pr-3.5 text-sm font-code transition"
+          />
+        </div>
+
+        {compareMode && (
+          <div className="relative flex-1 min-w-0">
+            <Globe
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: "var(--muted)" }}
+              aria-hidden="true"
+            />
+            <input
+              ref={compareInputRef}
+              type="text"
+              value={compareInput}
+              onFocus={() => setActiveInputTarget("compare")}
+              onChange={(e) => {
+                setCompareInput(e.target.value);
+                if (tldHint) setTldHint(null);
+              }}
+              placeholder={t.hero.comparePlaceholder}
+              aria-label={t.hero.comparePlaceholder}
+              required={compareMode}
+              className="control-field w-full min-h-12 rounded-xl py-2.5 pl-10 pr-3.5 text-sm font-code transition"
+            />
+          </div>
+        )}
+
+        <motion.button
+          type="submit"
+          whileTap={prefersReduced ? undefined : { scale: 0.97 }}
+          disabled={loading}
+          className="btn-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold transition disabled:opacity-60 cursor-pointer shrink-0"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {t.hero.scanningButton}
+            </>
+          ) : (
+            <>
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {compareMode ? t.hero.compareButton : t.hero.scanButton}
+            </>
+          )}
+        </motion.button>
+      </div>
+
+      {tldHint && (
+        <p
+          role="status"
+          className="mt-2.5 text-xs font-semibold"
+          style={{ color: "var(--warning)" }}
+        >
+          {tldHint}
+        </p>
+      )}
+    </form>
+  );
+
+  const whatWeCheckItems = [
+    {
+      category: "headers" as const,
+      chip: t.whatWeCheck.headersCategory,
+      title: t.features.headersTitle,
+      desc: t.features.headersDesc,
+    },
+    {
+      category: "tls" as const,
+      chip: t.whatWeCheck.tlsCategory,
+      title: t.features.tlsTitle,
+      desc: t.features.tlsDesc,
+    },
+    {
+      category: "dns" as const,
+      chip: t.whatWeCheck.dnsCategory,
+      title: t.features.dnsTitle,
+      desc: t.features.dnsDesc,
+    },
+    {
+      category: "fixes" as const,
+      chip: t.whatWeCheck.fixesCategory,
+      title: t.features.fixesTitle,
+      desc: t.features.fixesDesc,
+    },
+  ];
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--bg)" }}>
+        {/* Top Navigation Bar (Single light theme, no duplicate compare buttons) */}
+        <header
+          className="sticky top-0 z-30 border-b"
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--border)",
+          }}
+        >
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
             <button
               type="button"
-              onClick={() => setCompareMode((prev) => !prev)}
-              aria-pressed={compareMode}
-              className="hidden md:inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition cursor-pointer border"
-              style={{
-                backgroundColor: compareMode ? "var(--action)" : "var(--bg)",
-                color: compareMode ? "var(--action-fg)" : "var(--text)",
-                borderColor: compareMode ? "var(--action)" : "var(--border-strong)",
+              onClick={() => {
+                setPrimaryReport(null);
+                setSecondaryReport(null);
+                setErrorMessage(null);
+                setUrlInput("");
+                setCompareInput("");
+                router.replace("/", { scroll: false });
               }}
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-xl px-2 text-left cursor-pointer"
             >
-              <Columns2 className="h-4 w-4" aria-hidden="true" />
-              {compareMode ? t.hero.disableCompare : t.hero.enableCompare}
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--primary)",
+                  color: "#FFFFFF",
+                }}
+              >
+                <Shield className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="text-base font-extrabold tracking-tight">ShieldPeek</span>
+              <span
+                className="hidden sm:inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold border"
+                style={{
+                  backgroundColor: "var(--bg)",
+                  color: "var(--muted)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                {t.meta.statelessBadge}
+              </span>
             </button>
 
-            {/* EN / ID Segmented Language Control (gap + no overflow-hidden so 4-sided focus ring is unclipped) */}
+            {/* EN / ID Segmented Language Control */}
             <div
-              className="inline-flex items-center gap-1 rounded-md border p-0.5"
+              className="inline-flex items-center gap-1 rounded-xl border-[1.5px] p-0.5"
               style={{
                 backgroundColor: "var(--bg)",
                 borderColor: "var(--border-strong)",
@@ -383,10 +535,10 @@ export function ShieldPeekDashboard({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleChangeLocale(lang)}
-                    className="relative focus-visible:z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-[5px] px-3 text-xs font-semibold uppercase transition cursor-pointer"
+                    className="relative focus-visible:z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-xs font-bold uppercase transition cursor-pointer"
                     style={{
-                      backgroundColor: active ? "var(--action)" : "transparent",
-                      color: active ? "var(--action-fg)" : "var(--text)",
+                      backgroundColor: active ? "var(--primary)" : "transparent",
+                      color: active ? "var(--primary-fg)" : "var(--text)",
                     }}
                   >
                     {lang}
@@ -394,288 +546,270 @@ export function ShieldPeekDashboard({
                 );
               })}
             </div>
-
-            {/* Light / Dark Mode Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={
-                theme === "dark"
-                  ? `Switch to ${t.nav.themeLight} theme`
-                  : `Switch to ${t.nav.themeDark} theme`
-              }
-              className="control-field inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition cursor-pointer"
-            >
-              {theme === "dark" ? (
-                <>
-                  <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t.nav.themeLight}</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t.nav.themeDark}</span>
-                </>
-              )}
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content Container */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        <section className="mx-auto max-w-3xl">
-          <h1
-            className="text-2xl font-bold tracking-tight sm:text-4xl leading-tight"
-            style={{ color: "var(--text)" }}
-          >
-            {t.hero.titleStart} {t.hero.titleHighlight}
-          </h1>
-
-          <p
-            className="mt-2.5 max-w-2xl text-sm sm:text-base leading-relaxed"
-            style={{ color: "var(--muted)" }}
-          >
-            {t.hero.subtitle}
-          </p>
-
-          {/* Scan Form Panel */}
-          <form
-            onSubmit={handleSubmit}
-            className="mt-6 surface-panel rounded-lg p-4 sm:p-5"
-          >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: "var(--muted)" }}
-              >
-                {compareMode ? t.nav.compareMode : t.nav.singleScan}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setCompareMode((prev) => !prev)}
-                aria-pressed={compareMode}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition cursor-pointer border"
-                style={{
-                  backgroundColor: compareMode ? "var(--action)" : "var(--bg)",
-                  color: compareMode ? "var(--action-fg)" : "var(--text)",
-                  borderColor: compareMode ? "var(--action)" : "var(--border-strong)",
-                }}
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-                {compareMode ? t.hero.disableCompare : t.hero.enableCompare}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              {/* Primary Domain Input (--border-strong boundary) */}
-              <div className="relative flex-1 min-w-0">
-                <Globe
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                  style={{ color: "var(--muted)" }}
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder={t.hero.primaryPlaceholder}
-                  aria-label={t.hero.primaryPlaceholder}
-                  required
-                  className="control-field w-full min-h-11 rounded-md py-2.5 pl-10 pr-3.5 text-sm font-code transition"
-                />
+        {/* Full Hero Block (#4F2BD9) when idle; collapses into compact search bar on scan/results */}
+        {!isCollapsedHero ? (
+          <div>
+            <section
+              className="pt-10 pb-20 sm:pt-14 sm:pb-24"
+              style={{ backgroundColor: "var(--primary)", color: "#FFFFFF" }}
+            >
+              <div className="mx-auto max-w-5xl px-4 sm:px-6 grid gap-8 md:grid-cols-12 items-center">
+                <div className="md:col-span-7 space-y-4">
+                  <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl leading-[1.12]">
+                    {t.hero.titleStart}
+                  </h1>
+                  <p
+                    className="max-w-xl text-base sm:text-lg leading-relaxed"
+                    style={{ color: "var(--hero-muted)" }}
+                  >
+                    {t.hero.subtitle}
+                  </p>
+                </div>
+                <div className="hidden sm:flex md:col-span-5 justify-center md:justify-end">
+                  <HeroIllustration scanning={false} />
+                </div>
               </div>
+            </section>
 
-              {/* Optional Compare Domain Input (--border-strong boundary) */}
-              {compareMode && (
-                <div className="relative flex-1 min-w-0">
-                  <Columns2
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-                    style={{ color: "var(--muted)" }}
+            {/* Overlapping Scan Card */}
+            <div className="mx-auto max-w-5xl px-4 sm:px-6 -mt-12 sm:-mt-14 relative z-10">
+              {scanCardContent}
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6">
+            {scanCardContent}
+          </div>
+        )}
+
+        {/* Main Content Area */}
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+          {/* Error Alert */}
+          {errorMessage && (
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className="mb-6 surface-panel rounded-2xl p-4 sm:p-5 flex items-start gap-3 border-l-4 shadow-sm"
+              style={{ borderLeftColor: "var(--danger)" }}
+              role="alert"
+            >
+              <AlertCircle
+                className="h-5 w-5 shrink-0 mt-0.5"
+                style={{ color: "var(--danger)" }}
+                aria-hidden="true"
+              />
+              <div className="text-xs sm:text-sm min-w-0">
+                <div className="font-bold" style={{ color: "var(--danger)" }}>
+                  {t.errors.scanFailed}
+                </div>
+                <div className="mt-1 break-words" style={{ color: "var(--text)" }}>
+                  {errorMessage}
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* Live SSE Scan Progress Panel (shown ONLY while scanning) */}
+          {loading && (
+            <motion.section
+              initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              aria-busy="true"
+              aria-label={t.stages.title}
+              className="surface-panel rounded-2xl p-5 sm:p-7 shadow-sm grid gap-6 md:grid-cols-12 items-center"
+            >
+              <div className="md:col-span-8 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Loader2
+                    className="h-5 w-5 animate-spin shrink-0"
+                    style={{ color: "var(--primary)" }}
                     aria-hidden="true"
                   />
-                  <input
-                    type="text"
-                    value={compareInput}
-                    onChange={(e) => setCompareInput(e.target.value)}
-                    placeholder={t.hero.comparePlaceholder}
-                    aria-label={t.hero.comparePlaceholder}
-                    required={compareMode}
-                    className="control-field w-full min-h-11 rounded-md py-2.5 pl-10 pr-3.5 text-sm font-code transition"
-                  />
+                  <h2 className="text-base sm:text-lg font-extrabold">{t.stages.title}</h2>
                 </div>
+
+                <ul className="space-y-2.5">
+                  {STAGE_ORDER.map((stageId) => {
+                    const st = stages[stageId];
+                    const statusLabel =
+                      st === "done"
+                        ? t.stages.done
+                        : st === "running"
+                          ? t.stages.running
+                          : st === "unchecked"
+                            ? t.stages.unchecked
+                            : t.stages.pending;
+
+                    return (
+                      <li
+                        key={stageId}
+                        className="inset-panel flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs sm:text-sm"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {st === "done" ? (
+                            <CheckCircle2
+                              className="h-4 w-4 shrink-0"
+                              style={{ color: "var(--pass)" }}
+                              aria-hidden="true"
+                            />
+                          ) : st === "running" ? (
+                            <Loader2
+                              className="h-4 w-4 animate-spin shrink-0"
+                              style={{ color: "var(--primary)" }}
+                              aria-hidden="true"
+                            />
+                          ) : st === "unchecked" ? (
+                            <HelpCircle
+                              className="h-4 w-4 shrink-0"
+                              style={{ color: "var(--warning)" }}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0 ml-0.5 mr-1"
+                              style={{ backgroundColor: "var(--border-strong)" }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="font-semibold">{t.stages[stageId]}</span>
+                        </div>
+                        <span
+                          className="text-xs font-bold shrink-0"
+                          style={{
+                            color:
+                              st === "done"
+                                ? "var(--pass)"
+                                : st === "running"
+                                  ? "var(--primary)"
+                                  : st === "unchecked"
+                                    ? "var(--warning)"
+                                    : "var(--muted)",
+                          }}
+                        >
+                          {statusLabel}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div className="md:col-span-4 flex justify-center">
+                <HeroIllustration scanning={true} />
+              </div>
+            </motion.section>
+          )}
+
+          {/* Active Scan Results */}
+          {!loading && primaryReport && (
+            <div>
+              {secondaryReport ? (
+                <CompareView
+                  reportA={primaryReport}
+                  reportB={secondaryReport}
+                  locale={locale}
+                  shareUrl={currentShareUrl}
+                />
+              ) : (
+                <ReportView
+                  key={primaryReport.finalUrl + primaryReport.scannedAt}
+                  report={primaryReport}
+                  locale={locale}
+                  shareUrl={currentShareUrl}
+                />
               )}
-
-              {/* Submit Action */}
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn-action inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold transition disabled:opacity-60 cursor-pointer shrink-0"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    {t.hero.scanningButton}
-                  </>
-                ) : (
-                  <>
-                    <Search className="h-4 w-4" aria-hidden="true" />
-                    {compareMode ? t.hero.compareButton : t.hero.scanButton}
-                  </>
-                )}
-              </button>
             </div>
+          )}
 
-            {/* Quick 1-Click Examples (--border-strong boundaries, >= 44px touch height) */}
-            <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-medium" style={{ color: "var(--muted)" }}>
-                {t.hero.quickExamples}
-              </span>
-              {QUICK_EXAMPLES.map((domain) => (
-                <button
-                  key={domain}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleQuickExample(domain)}
-                  className="control-field inline-flex min-h-11 items-center rounded-md px-3.5 font-code text-xs transition cursor-pointer"
-                >
-                  {domain}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleQuickCompareExample}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 font-code text-xs font-medium transition cursor-pointer border"
-                style={{
-                  backgroundColor: "var(--bg)",
-                  borderColor: "var(--action)",
-                  color: "var(--action)",
-                }}
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                github.com vs vercel.com
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div
-            className="mx-auto mt-6 max-w-3xl surface-panel rounded-lg p-4 flex items-start gap-3 border-l-4"
-            style={{
-              borderLeftColor: "var(--danger)",
-            }}
-            role="alert"
-          >
-            <AlertCircle
-              className="h-5 w-5 shrink-0 mt-0.5"
-              style={{ color: "var(--danger)" }}
-              aria-hidden="true"
-            />
-            <div className="text-xs sm:text-sm min-w-0">
-              <div className="font-semibold" style={{ color: "var(--danger)" }}>
-                {t.errors.scanFailed}
-              </div>
-              <div className="mt-1 break-words" style={{ color: "var(--text)" }}>
-                {errorMessage}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Loading State Skeleton */}
-        {loading && (
-          <div className="mt-8 space-y-4 animate-pulse" aria-busy="true">
-            <div className="surface-panel rounded-lg p-6 h-40" />
-            <div className="surface-panel rounded-lg p-6 h-72" />
-          </div>
-        )}
-
-        {/* Active Scan Results */}
-        {!loading && primaryReport && (
-          <div className="mt-8">
-            {secondaryReport ? (
-              <CompareView
-                reportA={primaryReport}
-                reportB={secondaryReport}
-                locale={locale}
-                shareUrl={currentShareUrl}
-                defaultTab={initialReportTab}
-              />
-            ) : (
-              <ReportView
-                key={primaryReport.finalUrl + primaryReport.scannedAt}
-                report={primaryReport}
-                locale={locale}
-                shareUrl={currentShareUrl}
-                defaultTab={initialReportTab}
-              />
-            )}
-          </div>
-        )}
-
-        {/* Clean Audit Scope Overview */}
-        {!loading && !primaryReport && !errorMessage && (
-          <section
-            aria-label="Audit scope"
-            className="mx-auto mt-10 max-w-3xl surface-panel rounded-lg divide-y"
-            style={{ borderColor: "var(--border)" }}
-          >
-            {[
-              {
-                title: t.features.headersTitle,
-                desc: t.features.headersDesc,
-              },
-              {
-                title: t.features.tlsTitle,
-                desc: t.features.tlsDesc,
-              },
-              {
-                title: t.features.dnsTitle,
-                desc: t.features.dnsDesc,
-              },
-              {
-                title: t.features.fixesTitle,
-                desc: t.features.fixesDesc,
-              },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="p-4 sm:p-5 grid gap-1.5 sm:grid-cols-3 sm:gap-4"
-                style={{ borderColor: "var(--border)" }}
-              >
-                <h2 className="text-sm font-semibold" style={{ color: "var(--text)" }}>
-                  {item.title}
+          {/* Compact "What we check" Accordion (Landing State) */}
+          {!loading && !primaryReport && !errorMessage && (
+            <section
+              aria-label={t.whatWeCheck.title}
+              className="mt-4 space-y-3"
+            >
+              <div className="px-1">
+                <h2 className="text-lg font-extrabold tracking-tight">
+                  {t.whatWeCheck.title}
                 </h2>
-                <p
-                  className="text-xs sm:text-sm leading-relaxed sm:col-span-2"
-                  style={{ color: "var(--muted)" }}
-                >
-                  {item.desc}
+                <p className="text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+                  {t.whatWeCheck.subtitle}
                 </p>
               </div>
-            ))}
-          </section>
-        )}
-      </main>
 
-      {/* Footer */}
-      <footer
-        className="mt-12 border-t py-6 text-xs"
-        style={{
-          backgroundColor: "var(--surface)",
-          borderColor: "var(--border)",
-          color: "var(--muted)",
-        }}
-      >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div>{t.footer.builtWith}</div>
-          <div>{t.footer.privacyNote}</div>
-        </div>
-      </footer>
-    </div>
+              <div
+                className="surface-panel rounded-2xl overflow-hidden divide-y shadow-sm"
+                style={{ borderColor: "var(--border)" }}
+              >
+                {whatWeCheckItems.map((item, idx) => {
+                  const isOpen = openAccordion === idx;
+                  return (
+                    <div key={item.title} style={{ borderColor: "var(--border)" }}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenAccordion(isOpen ? null : idx)}
+                        className="focus-inset flex w-full min-h-14 items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left cursor-pointer"
+                      >
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                          <CategoryChip category={item.category} label={item.chip} />
+                          <span className="text-sm font-bold">{item.title}</span>
+                        </div>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 transition-transform ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                          style={{ color: "var(--muted)" }}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            key="acc-body"
+                            initial={prefersReduced ? false : { opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={prefersReduced ? undefined : { opacity: 0, height: 0 }}
+                            transition={{ duration: prefersReduced ? 0 : 0.18 }}
+                            className="overflow-hidden"
+                          >
+                            <p
+                              className="px-4 sm:px-5 pb-4 text-xs sm:text-sm leading-relaxed"
+                              style={{ color: "var(--muted)" }}
+                            >
+                              {item.desc}
+                            </p>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </main>
+
+        {/* Footer */}
+        <footer
+          className="mt-10 border-t py-6 text-xs"
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--border)",
+            color: "var(--muted)",
+          }}
+        >
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div>{t.footer.builtWith}</div>
+            <div>{t.footer.privacyNote}</div>
+          </div>
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }

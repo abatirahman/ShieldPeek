@@ -67,6 +67,7 @@ export interface PinnedHttpRequestOptions {
   timeoutMs: number;
   maxBodyBytes?: number;
   maxHeaderBytes?: number;
+  signal?: AbortSignal;
 }
 
 export interface PinnedHttpResponse {
@@ -105,6 +106,7 @@ export function requestPinnedHttp(
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
+      opts.signal?.removeEventListener("abort", onAbort);
       resolve(val);
     };
 
@@ -112,8 +114,21 @@ export function requestPinnedHttp(
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
+      opts.signal?.removeEventListener("abort", onAbort);
       reject(err);
     };
+
+    let reqRef: http.ClientRequest | null = null;
+    const onAbort = () => {
+      reqRef?.destroy();
+      finishReject(new ScanExecutionError("Scan aborted by client.", 499, "CLIENT_ABORTED"));
+    };
+
+    if (opts.signal?.aborted) {
+      finishReject(new ScanExecutionError("Scan aborted by client.", 499, "CLIENT_ABORTED"));
+      return;
+    }
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
 
     const requestOptions: https.RequestOptions = {
       protocol: opts.url.protocol,
@@ -295,6 +310,7 @@ export function requestPinnedHttp(
       );
     });
 
+    reqRef = req;
     req.end();
   });
 }
@@ -908,6 +924,7 @@ export interface ManualFetchOptions {
   requestFn?: (opts: PinnedHttpRequestOptions) => Promise<PinnedHttpResponse>;
   totalTimeoutMs?: number;
   maxBodyBytes?: number;
+  signal?: AbortSignal;
 }
 
 /**
@@ -940,6 +957,9 @@ export async function fetchWithManualRedirects(
   const startMs = performance.now();
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    if (opts.signal?.aborted) {
+      throw new ScanExecutionError("Scan aborted by client.", 499, "CLIENT_ABORTED");
+    }
     const elapsedMs = performance.now() - startMs;
     const remainingBudgetMs = Math.floor(totalTimeoutMs - elapsedMs);
     if (remainingBudgetMs <= 100) {
@@ -960,6 +980,7 @@ export async function fetchWithManualRedirects(
       validatedRecords: currentRecords,
       timeoutMs: hopTimeoutMs,
       maxBodyBytes,
+      signal: opts.signal,
     });
 
     if (REDIRECT_STATUSES.has(response.statusCode) && response.location) {
@@ -1105,6 +1126,7 @@ export interface FullScanOptions {
   lookupFn?: DnsLookupFn;
   requestFn?: (opts: PinnedHttpRequestOptions) => Promise<PinnedHttpResponse>;
   onStage?: (event: ScanStageEvent) => void;
+  signal?: AbortSignal;
 }
 
 /**
@@ -1154,6 +1176,7 @@ export async function runFullSecurityScan(
     httpResult = await fetchWithManualRedirects(rawInputUrl, {
       lookupFn: options.lookupFn,
       requestFn: options.requestFn,
+      signal: options.signal,
     });
 
     const detected = detectHttpCheckOutcome(
@@ -1170,8 +1193,8 @@ export async function runFullSecurityScan(
       `HTTP ${httpResult.statusCode}`
     );
   } catch (err) {
-    // Re-throw SSRF blocks (e.g. redirect hop resolved to private IP / non-standard port) immediately!
-    if (err instanceof SsrfError) {
+    // Re-throw SSRF blocks and client aborts immediately!
+    if (err instanceof SsrfError || (err instanceof ScanExecutionError && err.code === "CLIENT_ABORTED")) {
       throw err;
     }
 

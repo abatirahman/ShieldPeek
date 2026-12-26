@@ -26,6 +26,10 @@ export interface TranslationDictionary {
     titleStart: string;
     titleHighlight: string;
     subtitle: string;
+    singleSiteTab: string;
+    compareTab: string;
+    tldHelperLabel: string;
+    tldEmptyHint: string;
     primaryPlaceholder: string;
     comparePlaceholder: string;
     scanButton: string;
@@ -34,6 +38,45 @@ export interface TranslationDictionary {
     enableCompare: string;
     disableCompare: string;
     quickExamples: string;
+  };
+  whatWeCheck: {
+    title: string;
+    subtitle: string;
+    headersCategory: string;
+    tlsCategory: string;
+    dnsCategory: string;
+    cookiesCategory: string;
+    fixesCategory: string;
+  };
+  stages: {
+    title: string;
+    dns_validation: string;
+    http_headers: string;
+    tls_handshake: string;
+    dns_records: string;
+    complete: string;
+    running: string;
+    done: string;
+    unchecked: string;
+    pending: string;
+  };
+  resultSections: {
+    priorityFixesTitle: string;
+    priorityFixesSubtitle: string;
+    noPriorityFixes: string;
+    showAllFixes: string;
+    showTopFixes: string;
+    viewDetail: string;
+    categoryDetailsTitle: string;
+    categoryDetailsSubtitle: string;
+    headersCategory: string;
+    serverLeaksCategory: string;
+    cookiesCategory: string;
+    tlsCategory: string;
+    dnsCategory: string;
+    rawHeadersToggle: string;
+    showRawHeaders: string;
+    hideRawHeaders: string;
   };
   features: {
     headersTitle: string;
@@ -151,6 +194,15 @@ export interface TranslationDictionary {
     copiedCode: string;
     targetingHeaders: string;
     configFileLabel: string;
+    cspModeLabel: string;
+    cspReportOnlyLabel: string;
+    cspEnforceLabel: string;
+    cspEnforceWarning: string;
+    hstsRolloutNote: string;
+    hstsIncludeSubDomainsLabel: string;
+    hstsIncludeSubDomainsWarning: string;
+    hstsPreloadLabel: string;
+    hstsPreloadWarning: string;
   };
   rawSection: {
     title: string;
@@ -186,10 +238,15 @@ export interface TranslationDictionary {
     inspectTargetB: string;
     leaksCount: string;
     clean: string;
+    daysUnit: string;
   };
   errors: {
     scanFailed: string;
     tryAgain: string;
+    rateLimitedTitle: string;
+    rateLimitedDetail: string;
+    serviceUnavailableTitle: string;
+    serviceUnavailableDetail: string;
   };
   footer: {
     builtWith: string;
@@ -202,35 +259,81 @@ export const translations: Record<Locale, TranslationDictionary> = {
   en: {
     meta: {
       tagline: "Web Security Header, SSL/TLS & DNS Auditor",
-      statelessBadge: "Stateless · Zero-DB",
+      statelessBadge: "Live Security Check",
     },
     nav: {
       singleScan: "Single Audit",
       compareMode: "Compare Domains",
       themeLight: "Light",
       themeDark: "Dark",
-      githubReady: "Node.js Runtime",
+      githubReady: "Live Check",
     },
     hero: {
       eyebrow: "Real-Time Application Security Posture Audit",
-      titleStart: "Inspect HTTP Headers, TLS & DNS",
-      titleHighlight: "in Seconds.",
+      titleStart: "How secure is your site's setup?",
+      titleHighlight: "",
       subtitle:
-        "Deterministic 0–100 security grading, certificate & cipher inspection, SPF/DMARC/CAA verification, and tailored remediation configs for 8 production stacks.",
-      primaryPlaceholder: "Domain or URL (e.g. github.com)",
-      comparePlaceholder: "Compare with (e.g. vercel.com)",
+        "Check HTTP headers, TLS and DNS, then get the config to fix them.",
+      singleSiteTab: "Single site",
+      compareTab: "Compare",
+      tldHelperLabel: "Quick TLD:",
+      tldEmptyHint: "Type a site name first (for example: namasitus), then pick a TLD.",
+      primaryPlaceholder: "namasitus.my.id",
+      comparePlaceholder: "pembanding.my.id",
       scanButton: "Audit Target",
       scanningButton: "Auditing...",
       compareButton: "Compare Both",
       enableCompare: "Compare Mode",
       disableCompare: "Single Mode",
-      quickExamples: "Quick test:",
+      quickExamples: "Quick TLD:",
+    },
+    whatWeCheck: {
+      title: "What we check",
+      subtitle: "Four live security checks run in one pass without saving your scan history.",
+      headersCategory: "Headers",
+      tlsCategory: "TLS",
+      dnsCategory: "DNS",
+      cookiesCategory: "Cookies",
+      fixesCategory: "Smart Fixes",
+    },
+    stages: {
+      title: "Live Audit Progress",
+      dns_validation: "Validating target address",
+      http_headers: "Inspecting HTTP Headers",
+      tls_handshake: "Checking TLS & Port 80",
+      dns_records: "Querying CAA, SPF & DMARC",
+      complete: "Finalizing Audit Score",
+      running: "Running",
+      done: "Done",
+      unchecked: "Could not check",
+      pending: "Queued",
+    },
+    resultSections: {
+      priorityFixesTitle: "Priority Fixes",
+      priorityFixesSubtitle:
+        "Top missing or weak controls sorted by security impact — click any row to jump to its details.",
+      noPriorityFixes:
+        "No priority header, cookie, TLS, or DNS weaknesses require immediate action.",
+      showAllFixes: "Show all",
+      showTopFixes: "Show top 3",
+      viewDetail: "Details",
+      categoryDetailsTitle: "Category Details",
+      categoryDetailsSubtitle:
+        "Full inspection breakdown grouped by Headers, Server Leaks, Cookies, TLS, and DNS.",
+      headersCategory: "Headers",
+      serverLeaksCategory: "Server Leaks",
+      cookiesCategory: "Cookies",
+      tlsCategory: "TLS",
+      dnsCategory: "DNS",
+      rawHeadersToggle: "Raw HTTP Response Headers",
+      showRawHeaders: "Show raw headers",
+      hideRawHeaders: "Hide raw headers",
     },
     features: {
       headersTitle: "8 Core Security Headers + Cookies",
       headersDesc:
         "Deep directive parsing for CSP, HSTS, Framing, MIME sniffing, Cross-Origin isolation, Set-Cookie flags, and banner version leaks.",
-      tlsTitle: "Live Node.js TLS Handshake",
+      tlsTitle: "Live TLS Certificate Check",
       tlsDesc:
         "Inspects negotiated TLSv1.3/1.2 protocol, AEAD cipher suite, X.509 issuer chain, SAN count, expiry countdown, and HTTP→HTTPS enforcement.",
       dnsTitle: "DNS Trust & Anti-Spoofing",
@@ -316,7 +419,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
       cookiesSubtitle:
         "Audits Secure, HttpOnly, SameSite, and prefix attributes on every cookie returned during the HTTP handshake.",
       noCookiesDetected:
-        "No Set-Cookie headers returned on initial response (stateless endpoint).",
+        "No Set-Cookie headers were returned on the initial response.",
       cookieFlags: "Attributes",
     },
     tlsSection: {
@@ -351,7 +454,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
     fixesSection: {
       title: "Dynamic Smart Fix Generator",
       subtitle:
-        "Generated strictly for the missing or weak headers detected in this scan — passing headers are automatically omitted.",
+        "Generated strictly for missing or weak headers detected in this scan — safe rollout defaults are enabled automatically.",
       allHeadersPassingTitle: "Zero Header Remediation Needed!",
       allHeadersPassingDesc:
         "All 8 core HTTP security headers passed inspection on this target. No configuration patch is required.",
@@ -359,6 +462,19 @@ export const translations: Record<Locale, TranslationDictionary> = {
       copiedCode: "Copied!",
       targetingHeaders: "Hardening headers:",
       configFileLabel: "Target file:",
+      cspModeLabel: "CSP Mode",
+      cspReportOnlyLabel: "Report-Only (Recommended)",
+      cspEnforceLabel: "Enforce (Blocking)",
+      cspEnforceWarning:
+        "Warning: Enforcing Content-Security-Policy blocks violating scripts and styles immediately. Test in Report-Only mode first to avoid breaking your site.",
+      hstsRolloutNote:
+        "HSTS starts at max-age=86400 (1 day). A rescan will still warn until max-age is raised to at least 31536000 (1 year): 86400 → 604800 → 31536000 → 63072000.",
+      hstsIncludeSubDomainsLabel: "Include includeSubDomains",
+      hstsIncludeSubDomainsWarning:
+        "Warning: Browsers will refuse plain HTTP on every subdomain. Only enable if all subdomains serve valid HTTPS.",
+      hstsPreloadLabel: "Include preload (sets max-age=63072000 & includeSubDomains)",
+      hstsPreloadWarning:
+        "Warning: HSTS preload is baked into browsers and slow to undo. Confirm every subdomain is permanently HTTPS-ready first.",
     },
     rawSection: {
       title: "Raw HTTP Response Headers",
@@ -397,14 +513,20 @@ export const translations: Record<Locale, TranslationDictionary> = {
       inspectTargetB: "Deep Dive: Comparison Target",
       leaksCount: "flagged",
       clean: "0 issues",
+      daysUnit: "days",
     },
     errors: {
       scanFailed: "Security Audit Blocked or Failed",
       tryAgain: "Check the domain and try again",
+      rateLimitedTitle: "Too Many Requests (HTTP 429)",
+      rateLimitedDetail: "Rate limit exceeded. Please wait before running another scan.",
+      serviceUnavailableTitle: "Audit Service Temporarily Unavailable (HTTP 503)",
+      serviceUnavailableDetail:
+        "Shared rate limiting could not be verified. Please try again shortly.",
     },
     footer: {
-      builtWith: "ShieldPeek · Stateless AppSec Auditor (Next.js Node Runtime + Anti-SSRF)",
-      privacyNote: "Zero database · Zero tracking · Live ephemeral checks only",
+      builtWith: "ShieldPeek · Live Web Security Auditor",
+      privacyNote: "No scan history stored · Shared rate limiting active in production",
     },
     headerDetails: {
       "strict-transport-security": {
@@ -413,7 +535,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
         whyItMatters:
           "Forces browsers to connect exclusively over HTTPS for the entire max-age duration, preventing attackers on public Wi-Fi from intercepting initial plaintext HTTP requests.",
         recommendationNote:
-          "Use max-age of at least 1–2 years (63072000s) with includeSubDomains and preload.",
+          "Start at max-age=86400 (1 day), raise to 31536000 (1 year) once verified, and enable includeSubDomains only as an explicit opt-in when every subdomain supports HTTPS.",
       },
       "content-security-policy": {
         title: "Content-Security-Policy (CSP)",
@@ -475,35 +597,81 @@ export const translations: Record<Locale, TranslationDictionary> = {
   id: {
     meta: {
       tagline: "Auditor Header Keamanan Web, SSL/TLS & DNS",
-      statelessBadge: "Tanpa Database · Stateless",
+      statelessBadge: "Cek Keamanan Langsung",
     },
     nav: {
       singleScan: "Audit Tunggal",
       compareMode: "Bandingkan Domain",
       themeLight: "Terang",
       themeDark: "Gelap",
-      githubReady: "Runtime Node.js",
+      githubReady: "Cek Langsung",
     },
     hero: {
       eyebrow: "Audit Postur Keamanan Aplikasi Web Real-Time",
-      titleStart: "Periksa Header HTTP, TLS & DNS",
-      titleHighlight: "dalam Hitungan Detik.",
+      titleStart: "Seberapa aman konfigurasi situs Anda?",
+      titleHighlight: "",
       subtitle:
-        "Penilaian keamanan deterministik 0–100, inspeksi sertifikat & cipher TLS, verifikasi SPF/DMARC/CAA, serta generator konfigurasi perbaikan otomatis untuk 8 stack produksi.",
-      primaryPlaceholder: "Domain atau URL (mis. github.com)",
-      comparePlaceholder: "Pembanding (mis. vercel.com)",
+        "Periksa header HTTP, TLS, dan DNS, lalu dapatkan konfigurasi perbaikannya.",
+      singleSiteTab: "Satu situs",
+      compareTab: "Bandingkan",
+      tldHelperLabel: "Akhiran domain:",
+      tldEmptyHint: "Ketik nama situs terlebih dahulu (mis. namasitus), lalu pilih akhiran domain.",
+      primaryPlaceholder: "namasitus.my.id",
+      comparePlaceholder: "pembanding.my.id",
       scanButton: "Audit Sekarang",
       scanningButton: "Memindai...",
       compareButton: "Bandingkan",
       enableCompare: "Mode Banding",
       disableCompare: "Mode Tunggal",
-      quickExamples: "Contoh cepat:",
+      quickExamples: "Akhiran domain:",
+    },
+    whatWeCheck: {
+      title: "Apa yang kami periksa",
+      subtitle: "Empat pemeriksaan langsung dijalankan dalam satu proses tanpa menyimpan riwayat pindai.",
+      headersCategory: "Header",
+      tlsCategory: "TLS",
+      dnsCategory: "DNS",
+      cookiesCategory: "Cookie",
+      fixesCategory: "Perbaikan Cerdas",
+    },
+    stages: {
+      title: "Progres Audit Langsung",
+      dns_validation: "Memvalidasi alamat target",
+      http_headers: "Memeriksa Header HTTP",
+      tls_handshake: "Memeriksa TLS & Port 80",
+      dns_records: "Mengueri CAA, SPF & DMARC",
+      complete: "Menghitung Skor Akhir",
+      running: "Berjalan",
+      done: "Selesai",
+      unchecked: "Tidak dapat diperiksa",
+      pending: "Menunggu",
+    },
+    resultSections: {
+      priorityFixesTitle: "Perbaikan Prioritas",
+      priorityFixesSubtitle:
+        "Kontrol teratas yang hilang atau lemah berdasarkan dampak keamanan — klik baris untuk melihat detailnya.",
+      noPriorityFixes:
+        "Tidak ada kelemahan header, cookie, TLS, atau DNS yang memerlukan tindakan segera.",
+      showAllFixes: "Tampilkan semua",
+      showTopFixes: "Tampilkan 3 teratas",
+      viewDetail: "Detail",
+      categoryDetailsTitle: "Detail per Kategori",
+      categoryDetailsSubtitle:
+        "Rincian pemeriksaan lengkap untuk Header, Kebocoran Server, Cookie, TLS, dan DNS.",
+      headersCategory: "Header",
+      serverLeaksCategory: "Kebocoran Server",
+      cookiesCategory: "Cookie",
+      tlsCategory: "TLS",
+      dnsCategory: "DNS",
+      rawHeadersToggle: "Header Respons HTTP Mentah",
+      showRawHeaders: "Tampilkan header mentah",
+      hideRawHeaders: "Sembunyikan header mentah",
     },
     features: {
       headersTitle: "8 Header Keamanan Inti + Cookie",
       headersDesc:
         "Analisis mendalam direktif CSP, HSTS, anti-Clickjacking, MIME sniffing, isolasi Cross-Origin, atribut Set-Cookie, dan kebocoran versi server.",
-      tlsTitle: "Inspeksi Handshake TLS Node.js",
+      tlsTitle: "Pemeriksaan Sertifikat TLS Langsung",
       tlsDesc:
         "Memeriksa protokol TLSv1.3/1.2, cipher suite, rantai penerbit X.509, jumlah SAN, sisa hari masa berlaku sertifikat, dan redirect HTTP→HTTPS.",
       dnsTitle: "Keamanan DNS & Anti-Spoofing",
@@ -589,7 +757,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
       cookiesSubtitle:
         "Memeriksa atribut Secure, HttpOnly, SameSite, dan prefix pada setiap cookie yang dikirim server.",
       noCookiesDetected:
-        "Tidak ada header Set-Cookie pada respons awal (endpoint stateless).",
+        "Tidak ada header Set-Cookie pada respons awal.",
       cookieFlags: "Atribut",
     },
     tlsSection: {
@@ -624,7 +792,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
     fixesSection: {
       title: "Generator Perbaikan Cerdas (Smart Fixes)",
       subtitle:
-        "Dibuat secara dinamis khusus untuk header yang hilang atau lemah pada hasil audit ini — header yang sudah aman tidak disertakan.",
+        "Dibuat khusus untuk header yang hilang atau lemah — default penerapan yang aman aktif secara otomatis.",
       allHeadersPassingTitle: "Tidak Perlu Perbaikan Header!",
       allHeadersPassingDesc:
         "Seluruh 8 header keamanan HTTP utama telah lulus audit pada target ini. Konfigurasi Anda sudah optimal.",
@@ -632,6 +800,19 @@ export const translations: Record<Locale, TranslationDictionary> = {
       copiedCode: "Tersalin!",
       targetingHeaders: "Memperbaiki header:",
       configFileLabel: "File konfigurasi:",
+      cspModeLabel: "Mode CSP",
+      cspReportOnlyLabel: "Report-Only (Disarankan)",
+      cspEnforceLabel: "Enforce (Memblokir)",
+      cspEnforceWarning:
+        "Peringatan: Mode Enforce Content-Security-Policy langsung memblokir skrip dan gaya yang melanggar. Uji terlebih dahulu dengan Report-Only agar situs tidak rusak.",
+      hstsRolloutNote:
+        "HSTS dimulai dari max-age=86400 (1 hari). Pemindaian ulang masih akan menampilkan peringatan sampai max-age dinaikkan minimal ke 31536000 (1 tahun): 86400 → 604800 → 31536000 → 63072000.",
+      hstsIncludeSubDomainsLabel: "Sertakan includeSubDomains",
+      hstsIncludeSubDomainsWarning:
+        "Peringatan: Browser akan menolak HTTP biasa di seluruh subdomain. Aktifkan hanya jika semua subdomain sudah memakai HTTPS yang valid.",
+      hstsPreloadLabel: "Sertakan preload (mengatur max-age=63072000 & includeSubDomains)",
+      hstsPreloadWarning:
+        "Peringatan: Daftar preload HSTS tertanam di browser dan lambat dibatalkan. Pastikan semua subdomain sudah siap HTTPS permanen.",
     },
     rawSection: {
       title: "Header Respons HTTP Mentah",
@@ -670,14 +851,20 @@ export const translations: Record<Locale, TranslationDictionary> = {
       inspectTargetB: "Detail Lengkap: Target Pembanding",
       leaksCount: "temuan",
       clean: "0 masalah",
+      daysUnit: "hari",
     },
     errors: {
       scanFailed: "Audit Keamanan Diblokir atau Gagal",
       tryAgain: "Periksa kembali nama domain dan coba lagi",
+      rateLimitedTitle: "Terlalu Banyak Permintaan (HTTP 429)",
+      rateLimitedDetail: "Batas pemindaian tercapai. Silakan tunggu sebentar sebelum memindai lagi.",
+      serviceUnavailableTitle: "Layanan Audit Tidak Tersedia Sementara (HTTP 503)",
+      serviceUnavailableDetail:
+        "Rate limiting bersama tidak dapat diverifikasi. Silakan coba lagi beberapa saat.",
     },
     footer: {
-      builtWith: "ShieldPeek · Auditor Keamanan Web Stateless (Next.js Node Runtime + Anti-SSRF)",
-      privacyNote: "Tanpa database · Tanpa pelacakan · Pemindaian langsung real-time",
+      builtWith: "ShieldPeek · Auditor Keamanan Web Langsung",
+      privacyNote: "Riwayat pindai tidak disimpan · Rate limiting bersama aktif di produksi",
     },
     headerDetails: {
       "strict-transport-security": {
@@ -686,7 +873,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
         whyItMatters:
           "Memaksa browser hanya terhubung melalui HTTPS sepanjang durasi max-age sehingga penyerang di jaringan publik tidak dapat menyadap koneksi HTTP awal.",
         recommendationNote:
-          "Gunakan max-age minimal 1–2 tahun (63072000 detik) disertai includeSubDomains dan preload.",
+          "Mulai dari max-age=86400 (1 hari), naikkan ke 31536000 (1 tahun) setelah terverifikasi, dan aktifkan includeSubDomains hanya secara opt-in jika seluruh subdomain mendukung HTTPS.",
       },
       "content-security-policy": {
         title: "Content-Security-Policy (CSP)",

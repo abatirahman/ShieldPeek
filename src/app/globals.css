@@ -1,32 +1,22 @@
 @import "tailwindcss";
 
-:root,
-[data-theme="dark"] {
-  --bg: #0E141B;
-  --surface: #17202A;
-  --text: #E8EDF3;
-  --muted: #A7B4C2;
-  --border: #2B3846;
-  --border-strong: #64748B;
-  --action: #7AA7FF;
-  --action-fg: #0E141B;
-  --pass: #4ADE80;
-  --warning: #FACC15;
-  --danger: #F87171;
-  color-scheme: dark;
-}
-
-[data-theme="light"] {
-  --bg: #F7F8FA;
+:root {
+  --bg: #FFF8EC;
   --surface: #FFFFFF;
-  --text: #111827;
-  --muted: #4B5563;
-  --border: #D5DAE1;
-  --border-strong: #6B7280;
-  --action: #1D4ED8;
-  --action-fg: #FFFFFF;
+  --text: #1B1B3A;
+  --muted: #4A4A68;
+  --border: #E5DEC9;
+  --border-strong: #6B6B85;
+  --primary: #4F2BD9;
+  --primary-fg: #FFFFFF;
+  --primary-hover: #4222BF;
+  --hero-muted: #E9E4FF;
+  --coral: #FF6B4A;
+  --sun: #FFC93C;
+  --teal: #0FB5A6;
+  --accent-fg: #1B1B3A;
   --pass: #15803D;
-  --warning: #A16207;
+  --warning: #92400E;
   --danger: #B91C1C;
   color-scheme: light;
 }
@@ -41,7 +31,7 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family:
-    var(--font-plex-sans),
+    var(--font-plus-jakarta),
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
@@ -69,7 +59,7 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
-/* Decorative card & section dividers use --border */
+/* Surface cards & warm decorative dividers */
 .surface-panel {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -80,35 +70,36 @@ pre,
   border: 1px solid var(--border);
 }
 
-/* Interactive control boundaries use --border-strong (>= 3:1 against --bg and --surface) */
+/* Interactive control boundaries (--border-strong >= 4.89:1 against --bg and --surface) */
 .control-field {
-  background-color: var(--bg);
+  background-color: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
 }
 
 .control-field:hover:not(:disabled) {
-  border-color: var(--action);
+  border-color: var(--primary);
 }
 
-.btn-action {
-  background-color: var(--action);
-  color: var(--action-fg);
-  border: 1px solid var(--action);
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--primary-fg);
+  border: 1.5px solid var(--primary);
 }
 
-.btn-action:hover:not(:disabled) {
-  filter: brightness(0.95);
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .btn-surface {
   background-color: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
 }
 
 .btn-surface:hover:not(:disabled) {
-  border-color: var(--action);
+  border-color: var(--primary);
 }
 
 /* WCAG 2.2 AA high-visibility keyboard focus indicator */
@@ -117,14 +108,20 @@ pre,
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--action);
+  outline: 2.5px solid var(--primary);
   outline-offset: 2px;
 }
 
-/* Inset focus ring for full-width rows inside bordered panels so outlines never clip */
+/* High-contrast focus ring on dark/primary hero surfaces */
+.focus-on-primary:focus-visible {
+  outline: 2.5px solid var(--sun);
+  outline-offset: 2px;
+}
+
+/* Inset focus ring for full-width rows inside bordered cards so outlines never clip */
 .focus-inset:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: -2px;
+  outline: 2.5px solid var(--primary);
+  outline-offset: -2.5px;
 }
 
 input::placeholder {

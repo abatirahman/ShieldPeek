@@ -3,7 +3,8 @@ import dns from "node:dns/promises";
 import http from "node:http";
 import tls from "node:tls";
 import { EventEmitter } from "node:events";
-import { evaluateSecurityPosture } from "@/lib/audit/scoring";
+import { generateJsonReport, generateMarkdownReport } from "@/lib/audit/export";
+import { auditCookies, evaluateSecurityPosture, toReportOnlyCsp } from "@/lib/audit/scoring";
 import {
   detectHttpCheckOutcome,
   runFullSecurityScan,
@@ -95,6 +96,8 @@ describe("Deterministic Scoring Engine, Provisional Port-80 & HTTP Status Rules 
     expect(result.grade).toBe("A+");
     expect(result.missingOrWeakCount).toBe(0);
     expect(result.headers.every((h) => h.status === "pass")).toBe(true);
+    const hstsHeader = result.headers.find((h) => h.key === "strict-transport-security");
+    expect(hstsHeader?.recommendedValue).toBe("max-age=86400");
     expect(result.cookies[0]?.status).toBe("pass");
 
     for (const h of result.headers) {
@@ -433,5 +436,115 @@ describe("Deterministic Scoring Engine, Provisional Port-80 & HTTP Status Rules 
     expect(res500.statusCode).toBe(500);
     expect(res500.score).toBeNull();
     expect(res500.grade).toBeNull();
+  });
+
+  it("does not penalize XSRF-TOKEN without HttpOnly and lists only missing cookie attributes", () => {
+    const xsrfOnly = evaluateSecurityPosture({
+      headers: FULL_PASSING_HEADERS,
+      setCookies: ["XSRF-TOKEN=super_secret_csrf_token_value; Path=/; Secure; SameSite=Lax"],
+      isHttps: true,
+    });
+    expect(xsrfOnly.cookies[0]?.status).toBe("pass");
+    expect(xsrfOnly.cookies[0]?.deduction).toBe(0);
+    expect(xsrfOnly.score).toBe(100);
+
+    const missingOnlySameSite = auditCookies([
+      "sid=shortval; Path=/; Secure; HttpOnly",
+    ]);
+    expect(missingOnlySameSite.items[0]?.status).toBe("warn");
+    expect(missingOnlySameSite.items[0]?.fix).toBe('Add SameSite=Lax (or Strict) to "sid".');
+    expect(missingOnlySameSite.items[0]?.fix).not.toContain("Secure;");
+    expect(missingOnlySameSite.items[0]?.fix).not.toContain("HttpOnly");
+  });
+
+  it("omits upgrade-insecure-requests from Report-Only CSP snippets and redacts cookie values in exports", async () => {
+    const reportOnly = toReportOnlyCsp(
+      "default-src 'self'; script-src 'self'; upgrade-insecure-requests"
+    );
+    expect(reportOnly).toBe("default-src 'self'; script-src 'self'");
+    expect(reportOnly).not.toContain("upgrade-insecure-requests");
+
+    const mockLookup = vi.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    vi.spyOn(dns, "resolveCaa").mockResolvedValue([{ critical: 0, issue: "letsencrypt.org" }]);
+    vi.spyOn(dns, "resolveTxt").mockResolvedValue([["v=spf1 -all"], ["v=DMARC1; p=reject"]]);
+    vi.spyOn(http, "request").mockImplementation(((_opts: unknown, cb: unknown) => {
+      const reqEmitter = new EventEmitter() as unknown as http.ClientRequest;
+      reqEmitter.setTimeout = vi.fn(() => reqEmitter);
+      reqEmitter.destroy = vi.fn(() => reqEmitter);
+      reqEmitter.end = vi.fn(() => {
+        const res = new EventEmitter() as unknown as http.IncomingMessage;
+        res.statusCode = 301;
+        res.headers = { location: "https://example.com/" };
+        (cb as (r: http.IncomingMessage) => void)(res);
+        return reqEmitter;
+      });
+      return reqEmitter;
+    }) as unknown as typeof http.request);
+    vi.spyOn(tls, "connect").mockImplementation((() => {
+      const sock = new EventEmitter() as unknown as tls.TLSSocket;
+      sock.authorized = true;
+      sock.getProtocol = () => "TLSv1.3";
+      sock.getCipher = () => ({ name: "TLS_AES_256_GCM_SHA384", version: "TLSv1.3" } as tls.CipherNameAndProtocol);
+      sock.getPeerCertificate = (() => ({
+        issuer: { O: "DigiCert" },
+        subject: { CN: "example.com" },
+        valid_from: "Jan 01 00:00:00 2026 GMT",
+        valid_to: "Dec 31 23:59:59 2027 GMT",
+        subjectaltname: "DNS:example.com",
+      })) as unknown as tls.TLSSocket["getPeerCertificate"];
+      sock.setTimeout = vi.fn(() => sock);
+      sock.destroy = vi.fn(() => sock);
+      sock.end = vi.fn(() => sock);
+      queueMicrotask(() => sock.emit("secureConnect"));
+      return sock;
+    }) as unknown as typeof tls.connect);
+
+    const secretCookie = "SUPER_SECRET_SESSION_VALUE_987654";
+    const shortSecret = "tok99";
+    const report = await runFullSecurityScan("https://example.com", {
+      lookupFn: mockLookup,
+      requestFn: async () => ({
+        statusCode: 200,
+        rawHeaders: [
+          { name: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { name: "Set-Cookie", value: `session=${secretCookie}; Path=/; Secure; HttpOnly; SameSite=Lax` },
+          { name: "Set-Cookie", value: `mini=${shortSecret}; Path=/; Secure; HttpOnly; SameSite=Lax` },
+        ],
+        headerMap: new Map([["strict-transport-security", "max-age=63072000; includeSubDomains"]]),
+        setCookies: [
+          `session=${secretCookie}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+          `mini=${shortSecret}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+        ],
+        location: null,
+        bodySnippet: "<html>ok</html>",
+        bytesRead: 15,
+        truncatedBody: false,
+      }),
+    });
+
+    const md = generateMarkdownReport(report);
+    const json = generateJsonReport(report);
+    expect(md).not.toContain(secretCookie);
+    expect(md).not.toContain(shortSecret);
+    expect(json).not.toContain(secretCookie);
+    expect(json).not.toContain(shortSecret);
+  });
+
+  it("aborts in-flight scan work immediately when AbortSignal is triggered", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const mockLookup = vi.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    const mockReq = vi.fn();
+
+    await expect(
+      runFullSecurityScan("https://example.com", {
+        lookupFn: mockLookup,
+        requestFn: mockReq,
+        signal: controller.signal,
+      })
+    ).rejects.toThrow(/aborted/i);
+
+    expect(mockReq).not.toHaveBeenCalled();
   });
 });

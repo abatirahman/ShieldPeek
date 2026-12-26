@@ -38,17 +38,77 @@ describe("Dynamic Smart Fix Generator & Report Exporter (Phase 1)", () => {
     }
   });
 
-  it("includes Content-Security-Policy-Report-Only rollout guidance when CSP is missing or weak", () => {
+  it("emits Content-Security-Policy-Report-Only (without upgrade-insecure-requests) and HSTS max-age=86400 by default across all 8 stacks", () => {
     const evaluation = evaluateSecurityPosture({
-      headers: {
-        "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
-      },
+      headers: {},
       isHttps: true,
     });
 
     const fixes = generateSmartFixes(evaluation.headers);
     for (const stackId of FIX_STACK_ORDER) {
-      expect(fixes[stackId].code).toContain("Content-Security-Policy-Report-Only");
+      const snippet = fixes[stackId];
+      expect(snippet.targetedHeaders).toContain("Content-Security-Policy-Report-Only");
+      expect(snippet.targetedHeaders).not.toContain("Content-Security-Policy");
+
+      if (stackId === "express") {
+        expect(snippet.code).toContain("reportOnly: true");
+        expect(snippet.code).not.toContain("upgradeInsecureRequests");
+        expect(snippet.code).toContain("maxAge: 86400");
+        expect(snippet.code).toContain("includeSubDomains: false");
+        expect(snippet.code).toContain("preload: false");
+      } else {
+        expect(snippet.code).toContain("Content-Security-Policy-Report-Only");
+        expect(snippet.code).not.toContain("upgrade-insecure-requests");
+        expect(snippet.code).toContain("max-age=86400");
+        expect(snippet.code).not.toContain("max-age=86400; includeSubDomains");
+        expect(snippet.code).not.toContain("preload");
+      }
+    }
+  });
+
+  it("supports explicit enforcing CSP mode and opt-in HSTS includeSubDomains / preload across all 8 stacks", () => {
+    const evaluation = evaluateSecurityPosture({
+      headers: {},
+      isHttps: true,
+    });
+
+    const subOnly = generateSmartFixes(evaluation.headers, {
+      cspMode: "enforce",
+      hstsIncludeSubDomains: true,
+    });
+
+    for (const stackId of FIX_STACK_ORDER) {
+      const snippet = subOnly[stackId];
+      expect(snippet.targetedHeaders).toContain("Content-Security-Policy");
+      expect(snippet.targetedHeaders).not.toContain("Content-Security-Policy-Report-Only");
+
+      if (stackId === "express") {
+        expect(snippet.code).toContain("reportOnly: false");
+        expect(snippet.code).toContain("upgradeInsecureRequests");
+        expect(snippet.code).toContain("maxAge: 86400");
+        expect(snippet.code).toContain("includeSubDomains: true");
+        expect(snippet.code).toContain("preload: false");
+      } else {
+        expect(snippet.code).not.toContain("Content-Security-Policy-Report-Only");
+        expect(snippet.code).toContain("Content-Security-Policy");
+        expect(snippet.code).toContain("upgrade-insecure-requests");
+        expect(snippet.code).toContain("max-age=86400; includeSubDomains");
+        expect(snippet.code).not.toContain("preload");
+      }
+    }
+
+    const withPreload = generateSmartFixes(evaluation.headers, {
+      cspMode: "report-only",
+      hstsPreload: true,
+    });
+    for (const stackId of FIX_STACK_ORDER) {
+      if (stackId === "express") {
+        expect(withPreload[stackId].code).toContain("maxAge: 63072000");
+        expect(withPreload[stackId].code).toContain("includeSubDomains: true");
+        expect(withPreload[stackId].code).toContain("preload: true");
+      } else {
+        expect(withPreload[stackId].code).toContain("max-age=63072000; includeSubDomains; preload");
+      }
     }
   });
 

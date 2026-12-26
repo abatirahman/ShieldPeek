@@ -65,7 +65,7 @@ export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, HeaderControlMeta> = {
   },
   "strict-transport-security": {
     name: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
+    value: "max-age=86400",
     maxScore: 20,
     attackVector: "SSL Stripping & Man-in-the-Middle (MITM)",
     failSeverity: "high",
@@ -74,9 +74,9 @@ export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, HeaderControlMeta> = {
       "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security",
     referenceLabel: "MDN: Strict-Transport-Security",
     defaultFix:
-      "Serve Strict-Transport-Security over HTTPS with max-age of at least 31536000 (1 year; 63072000 recommended) and includeSubDomains.",
+      "Start with max-age=86400 (1 day) over HTTPS to verify nothing breaks, then raise it to at least 31536000 (1 year). Treat includeSubDomains as an explicit opt-in only when all subdomains serve valid HTTPS.",
     defaultFixId:
-      "Kirim header Strict-Transport-Security melalui HTTPS dengan max-age minimal 31536000 (1 tahun; disarankan 63072000) disertai includeSubDomains.",
+      "Mulai dengan max-age=86400 (1 hari) melalui HTTPS untuk memastikan tidak ada kendala, lalu naikkan ke minimal 31536000 (1 tahun). Perlakukan includeSubDomains sebagai opsi opt-in hanya jika semua subdomain sudah melayani HTTPS yang valid.",
   },
   "x-frame-options": {
     name: "X-Frame-Options",
@@ -989,6 +989,27 @@ const COOKIE_REFERENCE_URL =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies";
 const COOKIE_REFERENCE_LABEL = "MDN: Using HTTP Cookies (Security)";
 
+const ANTI_CSRF_COOKIE_NAME_REGEX =
+  /^(?:__(?:host|secure)-)?(?:(?:xsrf|csrf)[-_]?token|csrftoken|xsrftoken|_csrf|_xsrf)$/i;
+
+/**
+ * Strips directives that browsers ignore in `Content-Security-Policy-Report-Only`
+ * (such as `upgrade-insecure-requests`).
+ */
+export function toReportOnlyCsp(csp: string): string {
+  return csp
+    .split(";")
+    .map((d) => d.trim())
+    .filter((d) => d.length > 0 && d.toLowerCase() !== "upgrade-insecure-requests")
+    .join("; ");
+}
+
+function maskCookieValue(rawValue: string): string {
+  if (!rawValue) return "<empty>";
+  if (rawValue.length <= 4) return `<redacted (${rawValue.length} chars)>`;
+  return `${rawValue.slice(0, 2)}… (${rawValue.length} chars)`;
+}
+
 export function auditCookies(
   setCookies: string[],
   isHttps = true
@@ -1008,10 +1029,8 @@ export function auditCookies(
     const eqIndex = nameVal.indexOf("=");
     const name = eqIndex > 0 ? nameVal.slice(0, eqIndex).trim() : nameVal || "unnamed_cookie";
     const rawValue = eqIndex >= 0 ? nameVal.slice(eqIndex + 1) : "";
-    const maskedVal =
-      rawValue.length > 10
-        ? `${rawValue.slice(0, 6)}… (${rawValue.length} chars)`
-        : rawValue || "<empty>";
+    const maskedVal = maskCookieValue(rawValue);
+    const isAntiCsrfCookie = ANTI_CSRF_COOKIE_NAME_REGEX.test(name);
 
     let secure = false;
     let httpOnly = false;
@@ -1036,12 +1055,16 @@ export function auditCookies(
 
     const issues: string[] = [];
     const issuesId: string[] = [];
+    const missingAttrsEn: string[] = [];
+    const missingAttrsId: string[] = [];
     let cookieDeduction = 0;
     let critical = false;
 
     if (!secure) {
       critical = true;
       cookieDeduction += 3;
+      missingAttrsEn.push("Secure");
+      missingAttrsId.push("Secure");
       issues.push(
         isHttps
           ? "Missing Secure flag (cookie can leak over plaintext HTTP)."
@@ -1050,8 +1073,10 @@ export function auditCookies(
       issuesId.push("Atribut Secure tidak aktif (cookie berisiko terkirim lewat koneksi HTTP biasa).");
     }
 
-    if (!httpOnly) {
+    if (!httpOnly && !isAntiCsrfCookie) {
       cookieDeduction += 2;
+      missingAttrsEn.push("HttpOnly");
+      missingAttrsId.push("HttpOnly");
       issues.push("Missing HttpOnly flag (accessible via document.cookie in XSS).");
       issuesId.push(
         "Atribut HttpOnly tidak aktif (dapat dibaca melalui document.cookie saat terjadi XSS)."
@@ -1061,6 +1086,8 @@ export function auditCookies(
     const lowerSameSite = sameSite?.toLowerCase() ?? null;
     if (!lowerSameSite) {
       cookieDeduction += 2;
+      missingAttrsEn.push("SameSite=Lax (or Strict)");
+      missingAttrsId.push("SameSite=Lax (atau Strict)");
       issues.push("Missing explicit SameSite attribute (Strict or Lax recommended for CSRF defense).");
       issuesId.push(
         "Atribut SameSite belum diatur secara eksplisit (disarankan Strict atau Lax untuk mencegah CSRF)."
@@ -1076,6 +1103,8 @@ export function auditCookies(
       );
     } else if (!["strict", "lax", "none"].includes(lowerSameSite)) {
       cookieDeduction += 2;
+      missingAttrsEn.push("SameSite=Lax (or Strict)");
+      missingAttrsId.push("SameSite=Lax (atau Strict)");
       issues.push(`Invalid SameSite value "${sameSite}".`);
       issuesId.push(`Nilai SameSite "${sameSite}" tidak valid.`);
     }
@@ -1083,6 +1112,14 @@ export function auditCookies(
     if (name.startsWith("__Host-") && (!secure || pathAttr !== "/" || hasDomainAttr)) {
       critical = true;
       cookieDeduction += 2;
+      if (pathAttr !== "/") {
+        missingAttrsEn.push("Path=/");
+        missingAttrsId.push("Path=/");
+      }
+      if (hasDomainAttr) {
+        missingAttrsEn.push("remove Domain attribute");
+        missingAttrsId.push("hapus atribut Domain");
+      }
       issues.push("__Host- prefix requires Secure, Path=/, and no Domain attribute.");
       issuesId.push("Prefix __Host- mewajibkan atribut Secure, Path=/, dan tanpa atribut Domain.");
     } else if (name.startsWith("__Secure-") && !secure) {
@@ -1106,6 +1143,19 @@ export function auditCookies(
     const attrSummary = segments.slice(1).join("; ");
     const rawPreview = `${name}=${maskedVal}${attrSummary ? `; ${attrSummary}` : ""}`;
 
+    const fixEn =
+      status === "pass"
+        ? "No change required."
+        : missingAttrsEn.length > 0
+          ? `Add ${missingAttrsEn.join("; ")} to "${name}".`
+          : `Ensure "${name}" uses Secure with SameSite=None over HTTPS.`;
+    const fixId =
+      status === "pass"
+        ? "Tidak perlu perubahan."
+        : missingAttrsId.length > 0
+          ? `Tambahkan ${missingAttrsId.join("; ")} pada cookie "${name}".`
+          : `Pastikan cookie "${name}" menggunakan Secure bersama SameSite=None melalui HTTPS.`;
+
     items.push({
       name,
       rawPreview,
@@ -1117,14 +1167,8 @@ export function auditCookies(
       severity,
       issues,
       issuesId,
-      fix:
-        status === "pass"
-          ? "No change required."
-          : `Set "${name}" with Secure; HttpOnly; SameSite=Lax (or Strict) over HTTPS.`,
-      fixId:
-        status === "pass"
-          ? "Tidak perlu perubahan."
-          : `Tambahkan atribut Secure; HttpOnly; SameSite=Lax (atau Strict) pada cookie "${name}".`,
+      fix: fixEn,
+      fixId,
       referenceUrl: COOKIE_REFERENCE_URL,
       referenceLabel: COOKIE_REFERENCE_LABEL,
       deduction: cookieDeduction,

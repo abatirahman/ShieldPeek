@@ -30,6 +30,7 @@ export type AuditServiceOutcome = AuditServiceSuccess | AuditServiceFailure;
 
 export interface ExecuteAuditOptions extends FullScanOptions {
   onStage?: (event: ScanStageEvent) => void;
+  signal?: AbortSignal;
   maxRequestsPerMinute?: number;
   env?: NodeJS.ProcessEnv;
   rateLimitFetchImpl?: typeof fetch;
@@ -89,6 +90,7 @@ export async function executeAuditRequest(
       lookupFn: options?.lookupFn,
       requestFn: options?.requestFn,
       onStage: options?.onStage,
+      signal: options?.signal,
     });
 
     return {
