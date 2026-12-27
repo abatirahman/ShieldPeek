@@ -821,6 +821,13 @@ export function ReportView({ report, locale, shareUrl }: ReportViewProps) {
             </div>
           </div>
         </div>
+
+        <p
+          className="mt-4 text-xs leading-relaxed"
+          style={{ color: "var(--muted)" }}
+        >
+          {t.summary.scoreScopeNote}
+        </p>
       </motion.section>
 
       {/* 2. PRIORITY FIXES */}

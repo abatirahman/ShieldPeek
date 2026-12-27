@@ -133,6 +133,12 @@ export function ShieldPeekDashboard({
   );
   const [openAccordion, setOpenAccordion] = useState<number | null>(0);
   const [tldHint, setTldHint] = useState<string | null>(null);
+  const [showSharedPrefillHint, setShowSharedPrefillHint] = useState<boolean>(
+    () =>
+      Boolean(initialParamUrl || initialParamCompare) &&
+      !initialPrimaryReport &&
+      !initialError
+  );
 
   const primaryInputRef = useRef<HTMLInputElement | null>(null);
   const compareInputRef = useRef<HTMLInputElement | null>(null);
@@ -204,6 +210,7 @@ export function ShieldPeekDashboard({
       }
 
       setTldHint(null);
+      setShowSharedPrefillHint(false);
       setLoading(true);
       setErrorMessage(null);
       setStages(buildInitialStages());
@@ -440,6 +447,16 @@ export function ShieldPeekDashboard({
           style={{ color: "var(--warning)" }}
         >
           {tldHint}
+        </p>
+      )}
+
+      {showSharedPrefillHint && !loading && !primaryReport && !errorMessage && (
+        <p
+          role="status"
+          className="mt-2.5 text-xs font-semibold"
+          style={{ color: "var(--primary)" }}
+        >
+          {t.hero.sharedPrefillHint}
         </p>
       )}
     </form>

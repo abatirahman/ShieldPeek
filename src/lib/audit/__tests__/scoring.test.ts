@@ -98,6 +98,22 @@ describe("Deterministic Scoring Engine, Provisional Port-80 & HTTP Status Rules 
     expect(result.headers.every((h) => h.status === "pass")).toBe(true);
     const hstsHeader = result.headers.find((h) => h.key === "strict-transport-security");
     expect(hstsHeader?.recommendedValue).toBe("max-age=86400");
+    const coopHeader = result.headers.find((h) => h.key === "cross-origin-opener-policy");
+    expect(coopHeader?.recommendedValue).toBe("same-origin-allow-popups");
+    expect(coopHeader?.status).toBe("pass");
+    expect(coopHeader?.score).toBe(7);
+
+    const coopAllowPopups = evaluateSecurityPosture({
+      headers: {
+        ...FULL_PASSING_HEADERS,
+        "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+      },
+      isHttps: true,
+    });
+    expect(coopAllowPopups.score).toBe(100);
+    expect(
+      coopAllowPopups.headers.find((h) => h.key === "cross-origin-opener-policy")?.status
+    ).toBe("pass");
     expect(result.cookies[0]?.status).toBe("pass");
 
     for (const h of result.headers) {

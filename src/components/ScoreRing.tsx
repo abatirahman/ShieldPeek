@@ -35,6 +35,21 @@ export function getScoreAccent(
 }
 
 /**
+ * Computes the eased count-up score for an elapsed duration, clamping progress
+ * strictly to `0..1` so negative frame deltas never produce a negative score.
+ */
+export function computeAnimatedScore(
+  targetScore: number,
+  elapsedMs: number,
+  durationMs = 380
+): number {
+  const safeDuration = durationMs > 0 ? durationMs : 1;
+  const progress = Math.max(0, Math.min(1, elapsedMs / safeDuration));
+  const eased = 1 - Math.pow(1 - progress, 3);
+  return Math.round(targetScore * eased);
+}
+
+/**
  * Large animated SVG Score Ring that counts up once when a score arrives,
  * and respects `prefers-reduced-motion`.
  */
@@ -60,11 +75,8 @@ export function ScoreRing({
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / durationMs);
-      // Ease out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayScore(Math.round(score * eased));
-      if (progress < 1) {
+      setDisplayScore(computeAnimatedScore(score, elapsed, durationMs));
+      if (elapsed < durationMs) {
         frameId = requestAnimationFrame(tick);
       }
     };

@@ -30,6 +30,7 @@ export interface TranslationDictionary {
     compareTab: string;
     tldHelperLabel: string;
     tldEmptyHint: string;
+    sharedPrefillHint: string;
     primaryPlaceholder: string;
     comparePlaceholder: string;
     scanButton: string;
@@ -115,6 +116,7 @@ export interface TranslationDictionary {
     unscoredBadge: string;
     unscoredNoticeTitle: string;
     noHttpStatus: string;
+    scoreScopeNote: string;
   };
   tabs: {
     headersCookies: string;
@@ -281,6 +283,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       compareTab: "Compare",
       tldHelperLabel: "Domain suffix:",
       tldEmptyHint: "Type a site name first (for example: namasitus), then pick a domain suffix.",
+      sharedPrefillHint:
+        "Domain pre-filled from shared link. Press Audit Target (or Compare Both) to start the scan.",
       primaryPlaceholder: "namasitus.my.id",
       comparePlaceholder: "pembanding.my.id",
       scanButton: "Audit Target",
@@ -373,6 +377,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       unscoredBadge: "Unscored",
       unscoredNoticeTitle: "Main HTTP response could not be checked (no score or grade):",
       noHttpStatus: "No HTTP Response",
+      scoreScopeNote:
+        "Score reflects HTTP security headers, server leaks, cookie flags, and HTTP→HTTPS redirect only. TLS certificate details and DNS records (CAA, SPF, DMARC) are reported for visibility and are not included in the 0–100 score.",
     },
     tabs: {
       headersCookies: "Security Headers & Cookies",
@@ -588,7 +594,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
         whyItMatters:
           "Isolates your browsing context group from cross-origin popups/windows so untrusted pages cannot access window.opener or share OS process memory.",
         recommendationNote:
-          "Set to same-origin (or same-origin-allow-popups if OAuth popups require window references).",
+          "Use same-origin-allow-popups by default. same-origin is stricter, but it can break OAuth or payment popups.",
       },
       "cross-origin-resource-policy": {
         title: "Cross-Origin-Resource-Policy (CORP)",
@@ -622,6 +628,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       compareTab: "Bandingkan",
       tldHelperLabel: "Akhiran domain:",
       tldEmptyHint: "Ketik nama situs terlebih dahulu (mis. namasitus), lalu pilih akhiran domain.",
+      sharedPrefillHint:
+        "Domain sudah diisi dari tautan berbagi. Tekan Audit Sekarang (atau Bandingkan) untuk memulai pemindaian.",
       primaryPlaceholder: "namasitus.my.id",
       comparePlaceholder: "pembanding.my.id",
       scanButton: "Audit Sekarang",
@@ -714,6 +722,8 @@ export const translations: Record<Locale, TranslationDictionary> = {
       unscoredBadge: "Tanpa Skor",
       unscoredNoticeTitle: "Respons HTTP utama tidak dapat diperiksa (tanpa skor atau nilai):",
       noHttpStatus: "Tanpa Respons HTTP",
+      scoreScopeNote:
+        "Skor hanya menghitung header keamanan HTTP, kebocoran banner server, atribut cookie, dan pengalihan HTTP→HTTPS. Detail sertifikat TLS dan record DNS (CAA, SPF, DMARC) tetap dilaporkan untuk visibilitas, namun tidak masuk dalam perhitungan skor 0–100.",
     },
     tabs: {
       headersCookies: "Header Keamanan & Cookie",
@@ -929,7 +939,7 @@ export const translations: Record<Locale, TranslationDictionary> = {
         whyItMatters:
           "Mengisolasi konteks jendela tab Anda dari popup eksternal agar halaman asing tidak dapat memanipulasi window.opener atau berbagi memori proses.",
         recommendationNote:
-          "Gunakan same-origin (atau same-origin-allow-popups bila membutuhkan popup login OAuth).",
+          "Gunakan same-origin-allow-popups secara default. Nilai same-origin lebih ketat, tetapi dapat memutus popup login OAuth atau pembayaran.",
       },
       "cross-origin-resource-policy": {
         title: "Cross-Origin-Resource-Policy (CORP)",

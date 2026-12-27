@@ -392,6 +392,13 @@ export function CompareView({
         })}
       </div>
 
+      <p
+        className="text-xs leading-relaxed px-1"
+        style={{ color: "var(--muted)" }}
+      >
+        {t.summary.scoreScopeNote}
+      </p>
+
       {/* Head-to-Head Comparison Matrix */}
       <section className="surface-panel overflow-hidden rounded-2xl shadow-sm">
         <div

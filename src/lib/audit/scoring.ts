@@ -138,7 +138,7 @@ export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, HeaderControlMeta> = {
   },
   "cross-origin-opener-policy": {
     name: "Cross-Origin-Opener-Policy",
-    value: "same-origin",
+    value: "same-origin-allow-popups",
     maxScore: 7,
     attackVector: "Cross-Origin Window Hijacking & Spectre",
     failSeverity: "low",
@@ -147,9 +147,9 @@ export const RECOMMENDED_HEADERS: Record<CoreHeaderKey, HeaderControlMeta> = {
       "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Opener-Policy",
     referenceLabel: "MDN: Cross-Origin-Opener-Policy",
     defaultFix:
-      "Set Cross-Origin-Opener-Policy: same-origin (or same-origin-allow-popups if OAuth popups require opener references).",
+      "Set Cross-Origin-Opener-Policy: same-origin-allow-popups by default. same-origin is stricter, but it can break OAuth sign-in or payment popups that rely on window.opener.",
     defaultFixId:
-      "Atur Cross-Origin-Opener-Policy: same-origin (atau same-origin-allow-popups bila alur popup OAuth memerlukan referensi jendela).",
+      "Atur Cross-Origin-Opener-Policy: same-origin-allow-popups secara default. Nilai same-origin lebih ketat, tetapi dapat memutus popup login OAuth atau pembayaran yang membutuhkan window.opener.",
   },
   "cross-origin-resource-policy": {
     name: "Cross-Origin-Resource-Policy",

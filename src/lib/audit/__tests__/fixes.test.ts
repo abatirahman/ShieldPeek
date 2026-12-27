@@ -56,12 +56,14 @@ describe("Dynamic Smart Fix Generator & Report Exporter (Phase 1)", () => {
         expect(snippet.code).toContain("maxAge: 86400");
         expect(snippet.code).toContain("includeSubDomains: false");
         expect(snippet.code).toContain("preload: false");
+        expect(snippet.code).toContain('crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }');
       } else {
         expect(snippet.code).toContain("Content-Security-Policy-Report-Only");
         expect(snippet.code).not.toContain("upgrade-insecure-requests");
         expect(snippet.code).toContain("max-age=86400");
         expect(snippet.code).not.toContain("max-age=86400; includeSubDomains");
         expect(snippet.code).not.toContain("preload");
+        expect(snippet.code).toContain("same-origin-allow-popups");
       }
     }
   });

@@ -90,7 +90,7 @@ function buildHelmetBlock(
     "x-frame-options": `  // Hardens: X-Frame-Options\n  frameguard: { action: "deny" },`,
     "x-content-type-options": `  // Hardens: X-Content-Type-Options\n  xContentTypeOptions: true,`,
     "referrer-policy": `  // Hardens: Referrer-Policy\n  referrerPolicy: { policy: "strict-origin-when-cross-origin" },`,
-    "cross-origin-opener-policy": `  // Hardens: Cross-Origin-Opener-Policy\n  crossOriginOpenerPolicy: { policy: "same-origin" },`,
+    "cross-origin-opener-policy": `  // Hardens: Cross-Origin-Opener-Policy (same-origin-allow-popups keeps OAuth/payment popups working; same-origin is stricter)\n  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },`,
     "cross-origin-resource-policy": `  // Hardens: Cross-Origin-Resource-Policy\n  crossOriginResourcePolicy: { policy: "same-origin" },`,
   };
 
