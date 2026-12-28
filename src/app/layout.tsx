@@ -63,7 +63,7 @@ const siteUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "ShieldPeek — Web Security Header, SSL/TLS & DNS Auditor",
+    default: "ShieldPeek | Web Security Header, SSL/TLS & DNS Auditor",
     template: "%s",
   },
   description:
